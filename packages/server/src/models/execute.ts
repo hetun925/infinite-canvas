@@ -46,7 +46,7 @@ export async function executeModel(storage: FsStorage, request: LocalModelReques
     };
     const sourceUrl = (source: ModelSource) => {
         if ("collection" in source) return `asset://${source.collection}/${encodeURIComponent(source.key)}`;
-        if (!["http:", "https:"].includes(new URL(source.url).protocol)) throw new ModelExecutionError("MODEL_REFERENCE_MISSING");
+        if (!["http:", "https:", "data:"].includes(new URL(source.url).protocol)) throw new ModelExecutionError("MODEL_REFERENCE_MISSING");
         return source.url;
     };
     const host: ScriptHost = {

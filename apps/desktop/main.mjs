@@ -1,5 +1,6 @@
-import { app, BrowserWindow, dialog, shell } from "electron";
+import { app, BrowserWindow, dialog, Menu, shell } from "electron";
 import { fork } from "node:child_process";
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -10,6 +11,18 @@ let window;
 let stopping = false;
 let startupError;
 
+const hasSingleLock = app.requestSingleInstanceLock();
+if (!hasSingleLock) {
+    app.quit();
+} else {
+    app.on("second-instance", () => {
+        if (!window) return;
+        if (window.isMinimized()) window.restore();
+        window.show();
+        window.focus();
+    });
+}
+
 app.on("window-all-closed", () => app.quit());
 app.on("will-quit", (event) => {
     if (!host) return;
@@ -18,9 +31,64 @@ app.on("will-quit", (event) => {
     if (host.connected) host.disconnect();
 });
 
+function setupMenu() {
+    const template = [
+        {
+            label: "文件",
+            submenu: [
+                { label: "退出", accelerator: "Alt+F4", role: "quit" },
+            ],
+        },
+        {
+            label: "编辑",
+            submenu: [
+                { label: "撤销", role: "undo" },
+                { label: "重做", role: "redo" },
+                { type: "separator" },
+                { label: "剪切", role: "cut" },
+                { label: "复制", role: "copy" },
+                { label: "粘贴", role: "paste" },
+                { label: "全选", role: "selectAll" },
+            ],
+        },
+        {
+            label: "视图",
+            submenu: [
+                { label: "刷新工作台", accelerator: "CmdOrCtrl+R", click: () => window?.webContents.reload() },
+                { label: "强制刷新", accelerator: "F5", click: () => window?.webContents.reloadIgnoringCache() },
+                { type: "separator" },
+                { label: "放大", accelerator: "CmdOrCtrl+=", role: "zoomIn" },
+                { label: "缩小", accelerator: "CmdOrCtrl+-", role: "zoomOut" },
+                { label: "重置缩放", accelerator: "CmdOrCtrl+0", role: "resetZoom" },
+                { type: "separator" },
+                { label: "全屏切换", accelerator: "F11", role: "togglefullscreen" },
+                { label: "开发者工具", accelerator: "F12", click: () => window?.webContents.toggleDevTools() },
+            ],
+        },
+    ];
+    Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+function resolveWindowIcon() {
+    const candidates = [
+        join(app.getAppPath(), "assets", "icon.png"),
+        join(app.getAppPath(), "icon.png"),
+    ];
+    return candidates.find((p) => existsSync(p));
+}
+
 function openWorkbench(origin) {
+    setupMenu();
     window = new BrowserWindow({
-        title: "无限画布", width: 1280, height: 840, show: false,
+        title: "无限画布",
+        width: 1400,
+        height: 900,
+        minWidth: 960,
+        minHeight: 640,
+        center: true,
+        autoHideMenuBar: true,
+        icon: resolveWindowIcon(),
+        show: false,
         webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
     });
     const contents = window.webContents;
@@ -37,6 +105,13 @@ function openWorkbench(origin) {
     contents.session.setPermissionRequestHandler((sender, permission, callback, details) => {
         callback(sender === contents && details.isMainFrame && local(details.requestingUrl) && window.isFocused() && ["clipboard-read", "clipboard-sanitized-write", "fullscreen"].includes(permission));
     });
+    contents.on("before-input-event", (event, input) => {
+        if (input.type !== "keyDown") return;
+        if (input.key === "F12" || ((input.control || input.meta) && input.shift && input.key.toLowerCase() === "i")) {
+            contents.toggleDevTools();
+            event.preventDefault();
+        }
+    });
     contents.on("will-prevent-unload", (event) => {
         const choice = dialog.showMessageBoxSync(window, {
             type: "warning", message: "工作台还有修改尚未保存。", detail: "可以返回工作台等待保存，或放弃未保存的修改。",
@@ -49,7 +124,7 @@ function openWorkbench(origin) {
     return window.loadURL(origin);
 }
 
-void app.whenReady().then(() => {
+if (hasSingleLock) void app.whenReady().then(() => {
     const { values } = parseArgs({
         args: process.argv.slice(process.defaultApp ? 2 : 1), strict: false, allowPositionals: true,
         options: { "data-dir": { type: "string" }, port: { type: "string" }, "skip-plugins": { type: "boolean" } },

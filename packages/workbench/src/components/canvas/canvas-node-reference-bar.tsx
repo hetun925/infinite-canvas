@@ -1,4 +1,4 @@
-import { FileText, Image as ImageIcon, Music2, Plus, Puzzle, Video, X } from "lucide-react";
+import { ArrowLeftRight, FileText, Image as ImageIcon, Music2, Plus, Puzzle, Video, X } from "lucide-react";
 import { HoverCard } from "radix-ui";
 import { toast } from "sonner";
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
@@ -17,15 +17,33 @@ import { PluginError, getPluginErrorMessage } from "@infinite-canvas/shared/plug
 import { executeCommand } from "@workbench/lib/plugins/commands";
 import type { ScopeBinding } from "@infinite-canvas/plugin-sdk/runtime";
 
-export function CanvasNodeReferenceBar({ nodeId, scope, nodes, connectedNodes, onDisconnect, onStartSelection }: { nodeId: string; scope: ScopeBinding; nodes: readonly ReadonlyCanvasNode[]; connectedNodes: readonly ReadonlyCanvasNode[]; onDisconnect?: (fromNodeId: string, toNodeId: string) => void; onStartSelection?: (nodeId: string) => void }) {
+export function CanvasNodeReferenceBar({ nodeId, scope, nodes, connectedNodes, videoFrameMode, onDisconnect, onSwapFrames, onStartSelection }: { nodeId: string; scope: ScopeBinding; nodes: readonly ReadonlyCanvasNode[]; connectedNodes: readonly ReadonlyCanvasNode[]; videoFrameMode?: boolean; onDisconnect?: (fromNodeId: string, toNodeId: string) => void; onSwapFrames?: (firstFromNodeId: string, secondFromNodeId: string) => void; onStartSelection?: (nodeId: string) => void }) {
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     useNodeRegistryVersion((state) => state.version);
     const references = connectedNodes.flatMap((sourceNode) => (sourceNode.type === CanvasNodeType.Group ? getGroupResourceNodes(sourceNode.id, nodes, "render", scope) : [sourceNode]).map((node) => ({ node, sourceNodeId: sourceNode.id })));
+    const imageRefs = videoFrameMode ? references.filter(({ node }) => readNodeResource(node, "render", scope)?.kind === "image") : [];
+    const canSwapFrames = Boolean(videoFrameMode && onSwapFrames && imageRefs.length >= 2 && imageRefs[0].sourceNodeId !== imageRefs[1].sourceNodeId);
+    let imageCounter = 0;
     return (
         <div className="mb-2">
-            <div className="mb-1.5 text-[11px] font-medium" style={{ color: theme.node.muted }}>参考内容</div>
+            <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] font-medium" style={{ color: theme.node.muted }}>
+                <span>{videoFrameMode ? "参考内容（首尾帧顺序）" : "参考内容"}</span>
+                {canSwapFrames ? (
+                    <button type="button" className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] transition hover:bg-black/10 dark:hover:bg-white/10" style={{ color: theme.node.text }} title="互换首帧与尾帧顺序" onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); onSwapFrames!(imageRefs[0].sourceNodeId, imageRefs[1].sourceNodeId); }}>
+                        <ArrowLeftRight className="size-3" />互换首尾帧
+                    </button>
+                ) : null}
+            </div>
             <div className="thin-scrollbar flex min-h-12 gap-2 overflow-x-auto pb-1">
-                {references.map(({ node, sourceNodeId }) => <ReferenceItem key={`${sourceNodeId}:${node.id}`} node={node} scope={scope} onRemove={() => onDisconnect?.(sourceNodeId, nodeId)} />)}
+                {references.map(({ node, sourceNodeId }) => {
+                    let frameBadge: "首帧" | "尾帧" | undefined;
+                    if (videoFrameMode && readNodeResource(node, "render", scope)?.kind === "image") {
+                        if (imageCounter === 0) frameBadge = "首帧";
+                        else if (imageCounter === 1) frameBadge = "尾帧";
+                        imageCounter += 1;
+                    }
+                    return <ReferenceItem key={`${sourceNodeId}:${node.id}`} node={node} scope={scope} frameBadge={frameBadge} onRemove={() => onDisconnect?.(sourceNodeId, nodeId)} />;
+                })}
                 <button type="button" className="grid size-12 shrink-0 place-items-center rounded-xl border bg-transparent transition hover:opacity-70" style={{ borderColor: theme.toolbar.border, color: theme.node.muted }} title="从画布选择参考节点" onClick={() => onStartSelection?.(nodeId)}>
                     <Plus className="size-4" />
                 </button>
@@ -34,7 +52,7 @@ export function CanvasNodeReferenceBar({ nodeId, scope, nodes, connectedNodes, o
     );
 }
 
-function ReferenceItem({ node, scope, onRemove }: { node: ReadonlyCanvasNode; scope: ScopeBinding; onRemove: () => void }) {
+function ReferenceItem({ node, scope, frameBadge, onRemove }: { node: ReadonlyCanvasNode; scope: ScopeBinding; frameBadge?: "首帧" | "尾帧"; onRemove: () => void }) {
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     useSyncExternalStore(subscribeImagePreviews, getImagePreviewRevision);
     const resource = readNodeResource(node, "render", scope);
@@ -50,10 +68,13 @@ function ReferenceItem({ node, scope, onRemove }: { node: ReadonlyCanvasNode; sc
             if (open) { if (!popover) setPopover(new AbortController()); }
             else { popover?.abort(); setPopover(null); }
         }}>
-            <HoverCard.Trigger asChild><div ref={trigger} tabIndex={0} aria-label={node.title} className="group relative grid size-12 shrink-0 place-items-center rounded-xl border" style={{ background: theme.toolbar.activeBg, borderColor: theme.toolbar.border }}>
+            <HoverCard.Trigger asChild><div ref={trigger} tabIndex={0} aria-label={frameBadge ? `${frameBadge}：${node.title}` : node.title} className="group relative grid size-12 shrink-0 place-items-center rounded-xl border" style={{ background: theme.toolbar.activeBg, borderColor: frameBadge === "首帧" ? "#3b82f6" : frameBadge === "尾帧" ? "#a855f7" : theme.toolbar.border }}>
                 <span className="grid size-full place-items-center overflow-hidden rounded-[inherit]">
                     {thumbnail && thumbnail !== failed ? <img src={thumbnail} alt="" onError={() => setFailed(thumbnail)} className="size-full object-cover" /> : <Icon className="size-4 opacity-65" />}
                 </span>
+                {frameBadge ? (
+                    <span className={`pointer-events-none absolute inset-x-0 bottom-0 rounded-b-[11px] py-px text-center text-[10px] font-semibold leading-3.5 text-white ${frameBadge === "首帧" ? "bg-blue-600/90" : "bg-purple-600/90"}`}>{frameBadge}</span>
+                ) : null}
                 <button type="button" className="absolute right-0 top-0 grid size-5 place-items-center rounded-full border opacity-0 shadow-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100" style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border }} aria-label="断开参考连接" title="断开参考连接" onMouseDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); onRemove(); }}><X className="size-3" /></button>
             </div></HoverCard.Trigger>
             <HoverCard.Portal container={trigger.current?.closest<HTMLElement>('[role="dialog"]')}>

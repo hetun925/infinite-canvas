@@ -180,7 +180,7 @@ export async function loadImagePreview(storageKey?: string) {
     let preview = await storage.previews.getItem<Blob>(storageKey);
     if (!preview) {
         const original = await storage.images.getItem<Blob>(storageKey);
-        preview = original && await createImageThumbnail(original).catch(() => undefined) || null;
+        preview = (original && (await createImageThumbnail(original).catch(() => original))) || null;
         if (!preview) return undefined;
         await storage.previews.setItem(storageKey, preview);
     }

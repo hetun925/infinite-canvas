@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { ArrowUp, LoaderCircle, Maximize2, Square } from "lucide-react";
 import { Button } from "@infinite-canvas/plugin-sdk/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@infinite-canvas/plugin-sdk/ui/tooltip";
@@ -38,6 +38,8 @@ type CanvasNodePromptPanelProps = {
 
 export function CanvasNodePromptPanel({ ctx, mode, onImageSettingsOpenChange }: CanvasNodePromptPanelProps) {
     const { node, isGenerating: isRunning } = ctx;
+    // 订阅画布快照变更，确保仅调整连线顺序（如互换首尾帧）时面板立刻刷新。
+    useSyncExternalStore(ctx.subscribe, () => ctx.getSnapshot().revision);
     const nodes = ctx.getNodes();
     const connectedNodes = ctx.getUpstream();
     const mentionReferences = buildNodeMentionReferences(node, nodes, ctx.getConnections(), ctx.scope);
@@ -65,6 +67,23 @@ export function CanvasNodePromptPanel({ ctx, mode, onImageSettingsOpenChange }: 
     const onDisconnectReference = (fromNodeId: string, toNodeId: string) => {
         const ids = ctx.getConnections().filter((edge) => edge.fromNodeId === fromNodeId && edge.toNodeId === toNodeId).map((edge) => edge.id);
         void ctx.commands.execute(canvasApply, { ops: [{ type: "delete_connections", ids }] }, { scope: ctx.scope }).catch(report);
+    };
+    const videoFrameMode = mode === "video" && config.videoMode === "frames";
+    const onSwapFrames = (firstFromNodeId: string, secondFromNodeId: string) => {
+        const incoming = ctx.getConnections().filter((edge) => edge.toNodeId === node.id);
+        const firstIdx = incoming.findIndex((edge) => edge.fromNodeId === firstFromNodeId);
+        const secondIdx = incoming.findIndex((edge) => edge.fromNodeId === secondFromNodeId);
+        if (firstIdx < 0 || secondIdx < 0 || firstIdx === secondIdx) return;
+        const reordered = [...incoming];
+        [reordered[firstIdx], reordered[secondIdx]] = [reordered[secondIdx], reordered[firstIdx]];
+        void ctx.commands.execute(canvasApply, {
+            ops: [
+                { type: "delete_connections", ids: incoming.map((edge) => edge.id) },
+                ...reordered.map((edge) => ({ type: "connect_nodes" as const, connection: { id: edge.id, fromNodeId: edge.fromNodeId, toNodeId: edge.toNodeId } })),
+            ],
+        }, { scope: ctx.scope }).then(() => {
+            if (!ctx.scope.signal.aborted) toast.success("已互换首帧与尾帧", workbenchMessageOptions.success);
+        }).catch(report);
     };
 
     // Restore prompts only when switching nodes; preserve the current input after generation on the same node.
@@ -101,7 +120,7 @@ export function CanvasNodePromptPanel({ ctx, mode, onImageSettingsOpenChange }: 
             onPointerDown={(event) => event.stopPropagation()}
             onWheel={(event) => event.stopPropagation()}
         >
-            <CanvasNodeReferenceBar nodeId={node.id} scope={ctx.scope} nodes={nodes} connectedNodes={connectedNodes} onDisconnect={onDisconnectReference} onStartSelection={onStartReferenceSelection} />
+            <CanvasNodeReferenceBar nodeId={node.id} scope={ctx.scope} nodes={nodes} connectedNodes={connectedNodes} videoFrameMode={videoFrameMode} onDisconnect={onDisconnectReference} onSwapFrames={onSwapFrames} onStartSelection={onStartReferenceSelection} />
             <CanvasPromptChipInput
                 value={prompt}
                 references={mentionReferences}
@@ -170,7 +189,7 @@ export function CanvasNodePromptPanel({ ctx, mode, onImageSettingsOpenChange }: 
             </div>
             <CanvasDialog title="编辑提示词" open={expanded} width={760} onClose={() => setExpanded(false)}>
                 <div data-canvas-no-zoom className="pt-2" onWheelCapture={(event) => event.stopPropagation()}>
-                    <CanvasNodeReferenceBar nodeId={node.id} scope={ctx.scope} nodes={nodes} connectedNodes={connectedNodes} onDisconnect={onDisconnectReference} onStartSelection={(nodeId) => { setExpanded(false); onStartReferenceSelection?.(nodeId); }} />
+                    <CanvasNodeReferenceBar nodeId={node.id} scope={ctx.scope} nodes={nodes} connectedNodes={connectedNodes} videoFrameMode={videoFrameMode} onDisconnect={onDisconnectReference} onSwapFrames={onSwapFrames} onStartSelection={(nodeId) => { setExpanded(false); onStartReferenceSelection?.(nodeId); }} />
                     <CanvasPromptChipInput
                         value={prompt}
                         references={mentionReferences}

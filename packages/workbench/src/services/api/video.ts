@@ -4,6 +4,7 @@ import { modelConnectionFingerprint } from "@infinite-canvas/shared/channels";
 
 import { clampVideoSeconds, computeVideoSize, inferVideoRatio } from "@workbench/lib/media-size";
 import { readMediaBlob, uploadMediaFile, type UploadedFile } from "@workbench/services/file-storage";
+import { blobToDataUrl, readImageBlob } from "@workbench/services/image-storage";
 import { boolConfig, channelWrites, encodeGroupModel, findGroupModel, resolveModelRequestConfig, type AiConfig } from "@workbench/stores/use-config-store";
 import { callScriptsReady } from "@workbench/stores/use-call-script-store";
 import { models } from "./models/runtime";
@@ -50,14 +51,45 @@ export function isLocalVideoPending(error: unknown) {
     return error instanceof ModelExecutionError && ["MODEL_UNAVAILABLE", "MODEL_TASK_PAUSED", "MODEL_VIDEO_CONNECTION_CHANGED", "MODEL_LOCAL_VIDEO_CONNECTION_UNVERIFIED"].includes(error.code);
 }
 
+const MAX_VIDEO_REF_BYTES = 2 * 1024 * 1024;
+const MAX_VIDEO_REF_EDGE = 1920;
+
+async function prepareVideoReferenceImage(image: ReferenceImage, signal?: AbortSignal): Promise<{ url?: string; storageKey?: string }> {
+    const fallback = { url: image.url || image.dataUrl, storageKey: image.storageKey };
+    try {
+        const blob = await readImageBlob(image.storageKey, image.url || image.dataUrl, { signal });
+        if (blob.size <= MAX_VIDEO_REF_BYTES || typeof createImageBitmap !== "function" || typeof document === "undefined") return fallback;
+        const bitmap = await createImageBitmap(blob);
+        try {
+            const scale = Math.min(1, MAX_VIDEO_REF_EDGE / Math.max(bitmap.width, bitmap.height));
+            const width = Math.max(1, Math.round(bitmap.width * scale));
+            const height = Math.max(1, Math.round(bitmap.height * scale));
+            const canvas = document.createElement("canvas");
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext("2d");
+            if (!ctx) return fallback;
+            ctx.drawImage(bitmap, 0, 0, width, height);
+            const compressed = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.88));
+            if (!compressed || compressed.size >= blob.size) return fallback;
+            return { url: await blobToDataUrl(compressed) };
+        } finally {
+            bitmap.close();
+        }
+    } catch {
+        return fallback;
+    }
+}
+
 export async function createVideoGenerationTask(config: AiConfig, prompt: string, references: ReferenceImage[] = [], options?: VideoMediaOptions): Promise<VideoGenerationTask> {
     await Promise.all([callScriptsReady, channelWrites.flush()]);
     const model = config.model || config.videoModel;
     const requestConfig = resolveModelRequestConfig(config, model);
     const ratio = inferVideoRatio(config.size);
+    const preparedImages = await Promise.all(references.map((image) => prepareVideoReferenceImage(image, options?.signal)));
     const result = await models.createVideoTask({
         call: requestConfig, prompt,
-        images: references.map((image) => ({ url: image.url || image.dataUrl, storageKey: image.storageKey })),
+        images: preparedImages,
         videos: options?.videos?.map((video) => ({ url: video.url, storageKey: video.storageKey })),
         audios: options?.audios?.map((audio) => ({ url: audio.url, storageKey: audio.storageKey })),
         options: { seconds: clampVideoSeconds(config.videoSeconds), size: normalizeVideoSize(config.size, config.vquality), resolution: normalizeVideoResolution(config.vquality), ratio: ratio === "auto" ? "16:9" : ratio, generateAudio: boolConfig(config.videoGenerateAudio, true), watermark: boolConfig(config.videoWatermark, false), mode: resolveVideoMode(config.videoMode, references.length) },
