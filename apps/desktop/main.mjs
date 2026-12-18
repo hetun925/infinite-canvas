@@ -117,7 +117,10 @@ function openWorkbench(origin) {
             type: "warning", message: "工作台还有修改尚未保存。", detail: "可以返回工作台等待保存，或放弃未保存的修改。",
             buttons: ["返回工作台", "放弃修改并离开"], defaultId: 0, cancelId: 0,
         });
-        if (choice === 1) event.preventDefault();
+        // Electron emits this event only after the renderer has requested to
+        // leave from a beforeunload handler. Calling preventDefault keeps the
+        // window open, so it must correspond to the "返回工作台" action.
+        if (choice === 0) event.preventDefault();
     });
     window.once("ready-to-show", () => window.show());
     window.once("closed", () => { window = undefined; });

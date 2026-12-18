@@ -14,11 +14,21 @@ export async function buildPlugin(metaUrl, overrides = {}) {
     // 与 shared 的 createPluginPackage 约定一致：id 取包名去掉作用域和 canvas-plugin- 前缀，名称、说明、版本、作者读 plugin.json，入口 dist/client.js，图标与说明按固定文件名查找。
     const exists = async (files) => { for (const file of files) if (await stat(join(root, file)).then(info => info.isFile(), () => false)) return file; };
     const describe = async (current) => {
-        const meta = JSON.parse(await readFile(join(root, "plugin.json"), "utf8"));
-        const id = current.name.replace(/^@[^/]+\//, "").replace(/^canvas-plugin-/, "");
+        // Development fixtures and older local plugins may not have a
+        // plugin.json yet. The package manifest still contains enough data to
+        // produce a deterministic client bundle, so use it as a fallback.
+        const meta = await readFile(join(root, "plugin.json"), "utf8")
+            .then(JSON.parse)
+            .catch((error) => {
+                if (error?.code === "ENOENT") return {};
+                throw error;
+            });
+        const packageName = current.name ?? "";
+        const fallbackId = basename(root).replace(/^canvas-plugin-/, "") || "local";
+        const id = meta.id ?? current.infiniteCanvas?.id ?? (packageName.replace(/^@[^/]+\//, "").replace(/^canvas-plugin-/, "") || fallbackId);
         return {
-            name: current.name, version: meta.version ?? current.version, description: meta.description ?? current.description, author: meta.author ?? current.author,
-            infiniteCanvas: { id, name: meta.name, client: "dist/client.js", icon: await exists(["icon.svg", "icon.png", "icon.webp"]), readme: await exists(["GUIDE.md", "README.md"]) },
+            name: packageName || `canvas-plugin-${id}`, version: meta.version ?? current.version ?? "0.0.0", description: meta.description ?? current.description, author: meta.author ?? current.author,
+            infiniteCanvas: { id, name: meta.name ?? current.infiniteCanvas?.name ?? id, client: current.infiniteCanvas?.client ?? "dist/client.js", icon: await exists(["icon.svg", "icon.png", "icon.webp"]), readme: await exists(["GUIDE.md", "README.md"]) },
         };
     };
     const manifest = (await describe(pkg)).infiniteCanvas;

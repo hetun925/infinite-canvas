@@ -34,6 +34,8 @@ export function InfiniteCanvas({ containerRef, viewport, tool, backgroundMode = 
     const scaleRef = useRef(viewport.k);
     const frameRef = useRef<number | null>(null);
     const nextViewportRef = useRef<ViewportTransform | null>(null);
+    const wheelFrameRef = useRef<number | null>(null);
+    const nextWheelViewportRef = useRef<ViewportTransform | null>(null);
     const [isSpacePressed, setIsSpacePressed] = useState(false);
     const [isControlPressed, setIsControlPressed] = useState(false);
     const [isPanning, setIsPanning] = useState(false);
@@ -45,6 +47,7 @@ export function InfiniteCanvas({ containerRef, viewport, tool, backgroundMode = 
     useEffect(
         () => () => {
             if (frameRef.current) cancelAnimationFrame(frameRef.current);
+            if (wheelFrameRef.current) cancelAnimationFrame(wheelFrameRef.current);
         },
         [],
     );
@@ -96,21 +99,29 @@ export function InfiniteCanvas({ containerRef, viewport, tool, backgroundMode = 
         // Portal 的 React 事件会沿组件树回到画布；只有画布 DOM 内的事件才调整视口。
         if (!target || !event.currentTarget.contains(target) || target.closest(navigationBoundary)) return;
 
+        const baseViewport = nextWheelViewportRef.current ?? viewport;
         const delta = -event.deltaY;
         const factor = Math.pow(1.1, delta / 100);
-        const newScale = Math.min(Math.max(viewport.k * factor, 0.05), 5);
+        const newScale = Math.min(Math.max(baseViewport.k * factor, 0.05), 5);
         const rect = containerRef.current?.getBoundingClientRect();
         if (!rect) return;
 
         const mouseX = event.clientX - rect.left;
         const mouseY = event.clientY - rect.top;
-        const worldX = (mouseX - viewport.x) / viewport.k;
-        const worldY = (mouseY - viewport.y) / viewport.k;
+        const worldX = (mouseX - baseViewport.x) / baseViewport.k;
+        const worldY = (mouseY - baseViewport.y) / baseViewport.k;
 
-        onViewportChange({
+        nextWheelViewportRef.current = {
             x: mouseX - worldX * newScale,
             y: mouseY - worldY * newScale,
             k: newScale,
+        };
+        if (wheelFrameRef.current !== null) return;
+        wheelFrameRef.current = requestAnimationFrame(() => {
+            wheelFrameRef.current = null;
+            const nextViewport = nextWheelViewportRef.current;
+            nextWheelViewportRef.current = null;
+            if (nextViewport) onViewportChange(nextViewport);
         });
     };
 

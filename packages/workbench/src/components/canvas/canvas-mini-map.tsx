@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { canvasThemes } from "@workbench/lib/canvas-theme";
 import { getNodeDefinition } from "@workbench/lib/canvas/node-registry";
@@ -9,6 +9,8 @@ import { type ViewportTransform } from "@workbench/types/canvas";
 export function Minimap({ nodes, viewport, viewportSize, onViewportChange }: { nodes: CanvasNodeData[]; viewport: ViewportTransform; viewportSize: { width: number; height: number }; onViewportChange: (viewport: ViewportTransform) => void }) {
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const containerRef = useRef<HTMLDivElement>(null);
+    const pointerFrameRef = useRef<number | null>(null);
+    const pendingPointRef = useRef<{ x: number; y: number } | null>(null);
     const [isDragging, setIsDragging] = useState(false);
     const width = 240;
     const height = 160;
@@ -68,6 +70,44 @@ export function Minimap({ nodes, viewport, viewportSize, onViewportChange }: { n
         [offset.x, offset.y, scale, worldBounds.x, worldBounds.y],
     );
 
+    const updateViewportFromPoint = useCallback((clientX: number, clientY: number) => {
+        const rect = containerRef.current?.getBoundingClientRect();
+        if (!rect) return;
+
+        const world = toWorld(clientX - rect.left, clientY - rect.top);
+        onViewportChange({
+            x: viewportSize.width / 2 - world.x * viewport.k,
+            y: viewportSize.height / 2 - world.y * viewport.k,
+            k: viewport.k,
+        });
+    }, [onViewportChange, toWorld, viewport.k, viewportSize.height, viewportSize.width]);
+
+    const scheduleViewportUpdate = useCallback((clientX: number, clientY: number) => {
+        pendingPointRef.current = { x: clientX, y: clientY };
+        if (pointerFrameRef.current !== null) return;
+        pointerFrameRef.current = requestAnimationFrame(() => {
+            pointerFrameRef.current = null;
+            const point = pendingPointRef.current;
+            pendingPointRef.current = null;
+            if (point) updateViewportFromPoint(point.x, point.y);
+        });
+    }, [updateViewportFromPoint]);
+
+    const finishDragging = useCallback((event?: React.PointerEvent<HTMLDivElement>) => {
+        if (pointerFrameRef.current !== null) {
+            cancelAnimationFrame(pointerFrameRef.current);
+            pointerFrameRef.current = null;
+        }
+        const point = pendingPointRef.current;
+        pendingPointRef.current = null;
+        if (point) updateViewportFromPoint(event?.clientX ?? point.x, event?.clientY ?? point.y);
+        setIsDragging(false);
+    }, [updateViewportFromPoint]);
+
+    useEffect(() => () => {
+        if (pointerFrameRef.current !== null) cancelAnimationFrame(pointerFrameRef.current);
+    }, []);
+
     const viewportRect = useMemo(() => {
         const vx = -viewport.x / viewport.k;
         const vy = -viewport.y / viewport.k;
@@ -84,18 +124,6 @@ export function Minimap({ nodes, viewport, viewportSize, onViewportChange }: { n
         };
     }, [toMinimap, viewport.k, viewport.x, viewport.y, viewportSize.height, viewportSize.width]);
 
-    const updateViewportFromEvent = (event: React.PointerEvent) => {
-        const rect = containerRef.current?.getBoundingClientRect();
-        if (!rect) return;
-
-        const world = toWorld(event.clientX - rect.left, event.clientY - rect.top);
-        onViewportChange({
-            x: viewportSize.width / 2 - world.x * viewport.k,
-            y: viewportSize.height / 2 - world.y * viewport.k,
-            k: viewport.k,
-        });
-    };
-
     return (
         <div className="absolute bottom-24 left-6 z-50 overflow-hidden rounded-lg border shadow-2xl backdrop-blur-sm" style={{ width, height, background: theme.toolbar.panel, borderColor: theme.toolbar.border }}>
             <div
@@ -105,34 +133,42 @@ export function Minimap({ nodes, viewport, viewportSize, onViewportChange }: { n
                     event.preventDefault();
                     event.currentTarget.setPointerCapture(event.pointerId);
                     setIsDragging(true);
-                    updateViewportFromEvent(event);
+                    updateViewportFromPoint(event.clientX, event.clientY);
                 }}
                 onPointerMove={(event) => {
-                    if (isDragging) updateViewportFromEvent(event);
+                    if (isDragging) scheduleViewportUpdate(event.clientX, event.clientY);
                 }}
-                onPointerUp={() => setIsDragging(false)}
-                onPointerLeave={() => setIsDragging(false)}
+                onPointerUp={finishDragging}
+                onPointerCancel={finishDragging}
             >
-                {nodes.map((node) => {
-                    const pos = toMinimap(node.position.x, node.position.y);
-                    const color = getNodeDefinition(node.type)?.minimapColor || theme.node.muted;
-                    return (
-                        <div
-                            key={node.id}
-                            className="absolute rounded-[1px]"
-                            style={{
-                                left: pos.x,
-                                top: pos.y,
-                                width: Math.max(node.width * scale, 2),
-                                height: Math.max(node.height * scale, 2),
-                                backgroundColor: color,
-                                opacity: 0.8,
-                            }}
-                        />
-                    );
-                })}
+                <MinimapNodes nodes={nodes} scale={scale} theme={theme} toMinimap={toMinimap} />
                 <div className="pointer-events-none absolute border" style={{ left: viewportRect.x, top: viewportRect.y, width: viewportRect.w, height: viewportRect.h, borderColor: theme.node.activeStroke, background: `color-mix(in srgb, ${theme.node.activeStroke} 9%, transparent)` }} />
             </div>
         </div>
     );
 }
+
+const MinimapNodes = memo(function MinimapNodes({ nodes, scale, theme, toMinimap }: { nodes: CanvasNodeData[]; scale: number; theme: (typeof canvasThemes)[keyof typeof canvasThemes]; toMinimap: (worldX: number, worldY: number) => { x: number; y: number } }) {
+    return (
+        <>
+            {nodes.map((node) => {
+                const pos = toMinimap(node.position.x, node.position.y);
+                const color = getNodeDefinition(node.type)?.minimapColor || theme.node.muted;
+                return (
+                    <div
+                        key={node.id}
+                        className="absolute rounded-[1px]"
+                        style={{
+                            left: pos.x,
+                            top: pos.y,
+                            width: Math.max(node.width * scale, 2),
+                            height: Math.max(node.height * scale, 2),
+                            backgroundColor: color,
+                            opacity: 0.8,
+                        }}
+                    />
+                );
+            })}
+        </>
+    );
+});

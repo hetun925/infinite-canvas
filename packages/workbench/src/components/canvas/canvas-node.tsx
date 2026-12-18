@@ -111,6 +111,8 @@ export const CanvasNode = React.memo(function CanvasNode({
         keepRatio: false,
         ratio: 1,
     });
+    const resizeFrameRef = useRef<number | null>(null);
+    const pendingResizePointRef = useRef<{ x: number; y: number } | null>(null);
 
     useEffect(() => {
         setTitleDraft(data.title || "");
@@ -140,53 +142,69 @@ export const CanvasNode = React.memo(function CanvasNode({
         return () => window.removeEventListener("pointerdown", handleOutsidePointerDown, true);
     }, [finishTitleEditing, isEditingTitle]);
 
-    const handleResizeMove = useCallback(
-        (event: MouseEvent) => {
-            if (!resizeRef.current.isResizing) return;
+    const applyResize = useCallback((clientX: number, clientY: number) => {
+        if (!resizeRef.current.isResizing) return;
 
-            const dx = (event.clientX - resizeRef.current.startX) / scale;
-            const dy = (event.clientY - resizeRef.current.startY) / scale;
-            const minWidth = 220;
-            const minHeight = 160;
-            const startRight = resizeRef.current.startLeft + resizeRef.current.startWidth;
-            const startBottom = resizeRef.current.startTop + resizeRef.current.startHeight;
-            const fromLeft = resizeRef.current.corner.includes("left");
-            const fromTop = resizeRef.current.corner.includes("top");
-            const rawWidth = Math.max(minWidth, resizeRef.current.startWidth + (fromLeft ? -dx : dx));
-            const rawHeight = Math.max(minHeight, resizeRef.current.startHeight + (fromTop ? -dy : dy));
-            let width = rawWidth;
-            let height = rawHeight;
-            if (resizeRef.current.keepRatio) {
-                const ratio = resizeRef.current.ratio;
-                if (Math.abs(dx) >= Math.abs(dy)) {
-                    height = width / ratio;
-                } else {
-                    width = height * ratio;
-                }
-                if (height < minHeight) {
-                    height = minHeight;
-                    width = height * ratio;
-                }
-                if (width < minWidth) {
-                    width = minWidth;
-                    height = width / ratio;
-                }
+        const dx = (clientX - resizeRef.current.startX) / scale;
+        const dy = (clientY - resizeRef.current.startY) / scale;
+        const minWidth = 220;
+        const minHeight = 160;
+        const startRight = resizeRef.current.startLeft + resizeRef.current.startWidth;
+        const startBottom = resizeRef.current.startTop + resizeRef.current.startHeight;
+        const fromLeft = resizeRef.current.corner.includes("left");
+        const fromTop = resizeRef.current.corner.includes("top");
+        const rawWidth = Math.max(minWidth, resizeRef.current.startWidth + (fromLeft ? -dx : dx));
+        const rawHeight = Math.max(minHeight, resizeRef.current.startHeight + (fromTop ? -dy : dy));
+        let width = rawWidth;
+        let height = rawHeight;
+        if (resizeRef.current.keepRatio) {
+            const ratio = resizeRef.current.ratio;
+            if (Math.abs(dx) >= Math.abs(dy)) {
+                height = width / ratio;
+            } else {
+                width = height * ratio;
             }
+            if (height < minHeight) {
+                height = minHeight;
+                width = height * ratio;
+            }
+            if (width < minWidth) {
+                width = minWidth;
+                height = width / ratio;
+            }
+        }
 
-            onResize(data.id, width, height, {
-                x: fromLeft ? startRight - width : resizeRef.current.startLeft,
-                y: fromTop ? startBottom - height : resizeRef.current.startTop,
-            });
-        },
-        [data.id, onResize, scale],
-    );
+        onResize(data.id, width, height, {
+            x: fromLeft ? startRight - width : resizeRef.current.startLeft,
+            y: fromTop ? startBottom - height : resizeRef.current.startTop,
+        });
+    }, [data.id, onResize, scale]);
 
-    const handleResizeUp = useCallback(() => {
+    const handleResizeMove = useCallback((event: MouseEvent) => {
+        if (!resizeRef.current.isResizing) return;
+        pendingResizePointRef.current = { x: event.clientX, y: event.clientY };
+        if (resizeFrameRef.current !== null) return;
+        resizeFrameRef.current = requestAnimationFrame(() => {
+            resizeFrameRef.current = null;
+            const point = pendingResizePointRef.current;
+            pendingResizePointRef.current = null;
+            if (point) applyResize(point.x, point.y);
+        });
+    }, [applyResize]);
+
+    const handleResizeUp = useCallback((event?: MouseEvent) => {
+        if (resizeFrameRef.current !== null) {
+            cancelAnimationFrame(resizeFrameRef.current);
+            resizeFrameRef.current = null;
+        }
+        const point = pendingResizePointRef.current;
+        pendingResizePointRef.current = null;
+        if (point) applyResize(event?.clientX ?? point.x, event?.clientY ?? point.y);
         resizeRef.current.isResizing = false;
         window.removeEventListener("mousemove", handleResizeMove);
         window.removeEventListener("mouseup", handleResizeUp);
         onResizeEnd(data.id);
-    }, [data.id, handleResizeMove, onResizeEnd]);
+    }, [applyResize, data.id, handleResizeMove, onResizeEnd]);
 
     const handleResizeMouseDown = (event: React.MouseEvent, corner: ResizeCorner) => {
         event.stopPropagation();
@@ -217,6 +235,7 @@ export const CanvasNode = React.memo(function CanvasNode({
 
     useEffect(() => {
         return () => {
+            if (resizeFrameRef.current !== null) cancelAnimationFrame(resizeFrameRef.current);
             window.removeEventListener("mousemove", handleResizeMove);
             window.removeEventListener("mouseup", handleResizeUp);
         };
