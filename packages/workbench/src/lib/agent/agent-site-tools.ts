@@ -12,6 +12,7 @@ import type { CanvasAgentSnapshot } from "@workbench/lib/canvas/canvas-agent-ops
 import { useAssetStore, type Asset } from "@workbench/stores/use-asset-store";
 import { modelOptionLabel, selectableModelsByCapability, useConfigStore } from "@workbench/stores/use-config-store";
 import { readWorkbenchStatus, type GenerationStatus } from "@workbench/services/generation-records";
+import type { CanvasAgentOp } from "@infinite-canvas/shared/canvas/tools/types";
 
 export const SITE_TOOL_NAMES = [
     "canvas_list_models",
@@ -32,7 +33,7 @@ export function isSiteTool(name: string): name is SiteToolName {
 
 type SiteToolInput = Record<string, unknown>;
 type SiteToolContext = { canvasSnapshot?: CanvasAgentSnapshot | null; signal?: AbortSignal };
-type GenerationStatusItem = { id: string; source: "canvas" | "image" | "video"; status: GenerationStatus; kind?: string; taskIds?: string[]; title?: string; updatedAt?: string; successCount?: number; failCount?: number; error?: string };
+type GenerationStatusItem = { id: string; source: "canvas" | "image" | "video" | "audio"; status: GenerationStatus; kind?: string; taskIds?: string[]; title?: string; updatedAt?: string; successCount?: number; failCount?: number; error?: string };
 
 export async function runSiteTool(name: SiteToolName, input: SiteToolInput, context: SiteToolContext = {}): Promise<unknown> {
     switch (name) {
@@ -103,7 +104,7 @@ export async function runSiteTool(name: SiteToolName, input: SiteToolInput, cont
 }
 
 /** 把素材转换为画布新增节点的参数。 */
-function assetNode(asset: Asset) {
+function assetNode(asset: Asset): Omit<Extract<CanvasAgentOp, { type: "add_node" }>, "type"> {
     const item = toCanvasAssetInput(asset);
     if (item.kind === "text") return { nodeType: "text" as const, title: item.title, metadata: { content: item.content, status: "success" } };
     if (item.kind === "image") return { nodeType: "image" as const, title: item.title, ...fitNodeSize(item.width, item.height), metadata: imageMetadata(item) };

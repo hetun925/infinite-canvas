@@ -8,7 +8,8 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "test": "node --import tsx --test src/plugins/*.test.ts"
+    "test": "node --import tsx --test src/plugins/*.test.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@infinite-canvas/model-runtime": "workspace:*",

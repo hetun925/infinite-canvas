@@ -1,6 +1,6 @@
-// Vite replaces these values in browser builds. Keep the module importable in
-// the native Node test runner as well, where neither global is injected.
-const injectedVersion = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev";
+// Vite injects the repository VERSION in every browser build. Native Node
+// tests use the package baseline so version-gated plugin behavior stays real.
+const injectedVersion = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "1.0.0";
 const buildEnv = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env;
 
 export const APP_VERSION = injectedVersion || "dev";

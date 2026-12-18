@@ -9,6 +9,7 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
+    "typecheck": "tsc --noEmit",
     "prepack": "tsc -p tsconfig.json --noEmit false --declaration --noCheck --rootDir src --outDir dist"
   },
   "dependencies": {

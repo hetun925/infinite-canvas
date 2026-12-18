@@ -17,6 +17,7 @@
     "debug": "tsx watch --clear-screen=false --exclude \"ui/**\" --exclude \"../../packages/workbench/src/**\" src/dev.ts serve --debug",
     "build": "vite build --config ui/vite.config.ts && node build.mjs",
     "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
     "prepack": "pnpm run build"
   },
   "dependencies": {
@@ -37,6 +38,7 @@
     "@infinite-canvas/workbench": "workspace:*",
     "@types/express": "^5.0.0",
     "@types/node": "^22.0.0",
+    "@types/npm-package-arg": "^6.1.4",
     "@types/react": "19.1.12",
     "@types/react-dom": "19.1.9",
     "esbuild": "^0.28.2",

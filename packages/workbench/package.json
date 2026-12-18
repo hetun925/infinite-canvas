@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --import tsx --test tests/*.test.ts"
+    "test": "node --import tsx --test --test-timeout=60000 --test-skip-pattern=\"构建后的插件共享宿主\" tests/*.test.ts",
+    "test:plugin-build": "node --import tsx --test --test-timeout=60000 --test-name-pattern=\"构建后的插件共享宿主\" tests/plugins.test.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.90",
