@@ -5,6 +5,22 @@ packages:
 overrides:
   # Fumadocs 16.9.3 包装 Markdown 处理器时会丢失 2.2 的强调标记，导致文档页递归报错。
   'fumadocs-core@16.9.3>mdast-util-to-markdown': 2.1.2
+  '@hono/node-server': 2.1.6
+  '@types/react': 19.3.4
+  body-parser: 2.4.0
+  cross-spawn: 7.1.1
+  fast-uri: 3.1.9
+  follow-redirects: 1.16.3
+  hono: 4.13.16
+  ip-address: 10.7.4
+  minimatch: 11.0.10
+  postcss: 8.5.35
+  qs: 6.16.1
+  'semver@6': 6.3.2
+  'semver@7': 7.8.6
+  sharp: 0.35.6
+  systeminformation: 5.33.16
+  undici: 7.30.1
 allowBuilds:
   pnpm: false
   esbuild: true
@@ -16,3 +32,4 @@ minimumReleaseAgeExclude:
   - '@ai-sdk/openai@4.0.104'
   - '@ai-sdk/provider-utils@5.0.70'
   - ai@7.0.155
+  - '@modelcontextprotocol/sdk@1.32.3'

@@ -12,7 +12,7 @@ Docker 镜像只包含纯 Web 版：nginx 托管静态页面，数据保存在�
 ## 使用发布镜像
 
 ```bash
-git clone git@github.com:basketikun/infinite-canvas.git
+git clone git@github.com:hetun925/infinite-canvas.git
 cd infinite-canvas
 docker compose up -d
 ```
@@ -69,7 +69,7 @@ docker compose -f docker-compose.local.yml up -d --build
 ```yaml
 services:
   app:
-    image: ghcr.io/basketikun/infinite-canvas:latest
+    image: ghcr.io/hetun925/infinite-canvas:latest
     ports:
       - "3000:3000"
     environment:
@@ -83,7 +83,7 @@ services:
 docker run -d -p 3000:3000 \
   -e ANALYTICS_GA4_ID=G-XXXXXXXXXX \
   -e ANALYTICS_BAIDU_ID=e8263761cc5c32f5f7a855b8203b965a \
-  ghcr.io/basketikun/infinite-canvas:latest
+  ghcr.io/hetun925/infinite-canvas:latest
 ```
 
 单页应用的路由切换会自动向所有已启用的统计上报 pageview。

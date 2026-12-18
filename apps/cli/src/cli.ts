@@ -28,9 +28,12 @@ export async function runCli(web: LocalWeb, entryUrl: string) {
             if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("INVALID_PORT");
             const development = entryUrl.endsWith(".ts");
             const dataDirectory = path.resolve(values["data-dir"]);
-            const mcp = development ? { command: process.execPath, args: ["--import", import.meta.resolve("tsx"), fileURLToPath(entryUrl), "mcp"] } : { command: process.execPath, args: [fileURLToPath(entryUrl), "mcp"] };
+            const desktopEnv = desktop ? { ELECTRON_RUN_AS_NODE: "1" } : undefined;
+            const mcp = development
+                ? { command: process.execPath, args: ["--import", import.meta.resolve("tsx"), fileURLToPath(entryUrl), "mcp"], ...(desktopEnv && { env: desktopEnv }) }
+                : { command: process.execPath, args: [fileURLToPath(entryUrl), "mcp"], ...(desktopEnv && { env: desktopEnv }) };
             const urlFile = path.join(dataDirectory, ".canvas.url");
-            const service = await startLocalServer({ dataDirectory, web, port, skipThirdPartyPlugins: values["skip-plugins"], mcp: development ? mcp : undefined }).catch(async (error) => {
+            const service = await startLocalServer({ dataDirectory, web, port, skipThirdPartyPlugins: values["skip-plugins"], mcp }).catch(async (error) => {
                 // 同一目录已有服务在运行时直接复用它，不再启动第二个进程。
                 if (desktop || !(error instanceof StorageError && error.code === "WORKSPACE_LOCKED")) throw error;
                 const url = await readFile(urlFile, "utf8").catch(() => "");

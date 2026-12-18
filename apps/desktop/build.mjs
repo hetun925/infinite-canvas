@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const pkg = JSON.parse(await readFile(new URL("package.json", import.meta.url), "utf8"));
+const version = (await readFile(new URL("../../VERSION", import.meta.url), "utf8")).trim().replace(/^v/, "");
 const temporary = await mkdtemp(join(tmpdir(), "infinite-canvas-desktop-"));
 try {
     const require = createRequire(import.meta.url);
@@ -20,10 +21,10 @@ try {
     }
     await cp(new URL("main.mjs", import.meta.url), join(temporary, "main.mjs"));
     await cp(new URL("assets/icon.png", import.meta.url), join(temporary, "icon.png")).catch(() => {});
-    await writeFile(join(temporary, "package.json"), JSON.stringify({ name: "infinite-canvas", productName: pkg.productName, version: pkg.version, type: "module", main: "main.mjs" }));
+    await writeFile(join(temporary, "package.json"), JSON.stringify({ name: "infinite-canvas", productName: pkg.productName, version, type: "module", main: "main.mjs" }));
     const outDir = process.env.DESKTOP_OUT_DIR || fileURLToPath(new URL("dist/", import.meta.url));
     await packager({
-        dir: temporary, out: outDir, name: pkg.productName,
+        dir: temporary, out: outDir, name: pkg.productName, appVersion: version,
         appBundleId: "com.infinitecanvas.desktop", electronVersion: pkg.devDependencies.electron,
         icon: fileURLToPath(new URL("assets/icon.ico", import.meta.url)),
         asar: false, prune: false, overwrite: true,
@@ -32,15 +33,18 @@ try {
             const cliDest = join(buildPath, "cli");
             const cliPkg = JSON.parse(await readFile(join(cliSrc, "package.json"), "utf8"));
             delete cliPkg.devDependencies;
+            cliPkg.version = version;
             await cp(join(cliSrc, "dist"), join(cliDest, "dist"), { recursive: true });
             for (const extra of ["agent-instructions.md", "README.md"]) {
                 await cp(join(cliSrc, extra), join(cliDest, extra)).catch(() => {});
             }
             await writeFile(join(cliDest, "package.json"), JSON.stringify(cliPkg, null, 2));
-            execFileSync(pnpmBin, ["install", "--prod", "--ignore-scripts", "--ignore-workspace", "--prefer-offline", "--config.node-linker=hoisted"], {
-                cwd: cliDest, stdio: "inherit",
-                shell: process.platform === "win32" && pnpmBin.endsWith(".cmd"),
-            });
+            const args = ["install", "--prod", "--ignore-scripts", "--ignore-workspace", "--prefer-offline", "--config.node-linker=hoisted"];
+            if (process.platform === "win32" && /\.(?:cmd|bat)$/i.test(pnpmBin)) {
+                execFileSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `"${pnpmBin}" ${args.join(" ")}`], { cwd: cliDest, stdio: "inherit" });
+            } else {
+                execFileSync(pnpmBin, args, { cwd: cliDest, stdio: "inherit" });
+            }
         }],
     });
 } finally {

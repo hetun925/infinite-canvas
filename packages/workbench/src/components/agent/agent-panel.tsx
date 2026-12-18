@@ -1,4 +1,4 @@
-import { useEffect, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { useMatch } from "react-router-dom";
 
@@ -28,25 +28,53 @@ export function AgentPanel() {
     const panelOpen = useAgentStore((state) => state.panelOpen);
     const panelClosing = useAgentStore((state) => state.panelClosing);
     const setAgentState = useAgentStore((state) => state.setAgentState);
+    const resizeFrameRef = useRef<number | null>(null);
+    const resizeCleanupRef = useRef<(() => void) | null>(null);
     // 进入或切换画布时收起助手面板，不在打开画布后自动占住右侧空间。
     useEffect(() => {
         if (useAgentStore.getState().panelOpen) useAgentStore.getState().closePanel();
     }, [projectId]);
+    useEffect(() => () => {
+        if (resizeFrameRef.current !== null) cancelAnimationFrame(resizeFrameRef.current);
+        resizeCleanupRef.current?.();
+    }, []);
     const startResize = (event: ReactPointerEvent<HTMLButtonElement>) => {
         event.preventDefault();
         const startX = event.clientX;
         const startWidth = width;
-        const onMove = (moveEvent: PointerEvent) => {
-            setAgentState({ width: Math.min(760, Math.max(360, startWidth + startX - moveEvent.clientX)) });
-        };
-        const onUp = () => {
+        let pendingX: number | null = null;
+        const applyWidth = (clientX: number) => setAgentState({ width: Math.min(760, Math.max(360, startWidth + startX - clientX)) });
+        const cleanup = () => {
+            if (resizeFrameRef.current !== null) cancelAnimationFrame(resizeFrameRef.current);
+            resizeFrameRef.current = null;
             window.removeEventListener("pointermove", onMove);
             window.removeEventListener("pointerup", onUp);
+            window.removeEventListener("pointercancel", onCancel);
+            resizeCleanupRef.current = null;
+        };
+        const onMove = (moveEvent: PointerEvent) => {
+            pendingX = moveEvent.clientX;
+            if (resizeFrameRef.current !== null) return;
+            resizeFrameRef.current = requestAnimationFrame(() => {
+                resizeFrameRef.current = null;
+                if (pendingX !== null) applyWidth(pendingX);
+            });
+        };
+        const onUp = (upEvent: PointerEvent) => {
+            pendingX = null;
+            applyWidth(upEvent.clientX);
+            cleanup();
             setResizing(false);
         };
+        const onCancel = () => {
+            cleanup();
+            setResizing(false);
+        };
+        resizeCleanupRef.current = cleanup;
         setResizing(true);
         window.addEventListener("pointermove", onMove);
         window.addEventListener("pointerup", onUp);
+        window.addEventListener("pointercancel", onCancel);
     };
 
     if (!projectId) return null;

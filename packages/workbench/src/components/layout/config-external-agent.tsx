@@ -10,16 +10,18 @@ import "./config-network.css";
 
 const agentCommand = "npx -y @basketikun/infinite-canvas@latest serve";
 const npxMcp = { command: "npx", args: ["-y", "@basketikun/infinite-canvas@latest", "mcp"] };
+type McpConfig = { command: string; args: string[]; env?: Record<string, string> };
 
 export function ConfigExternalAgent() {
     const copyText = useCopyText();
     const connected = useCanvasMcpStore((state) => state.connected);
     const enabled = useCanvasMcpStore((state) => state.enabled);
     const error = useCanvasMcpStore((state) => state.error);
-    const [mcp, setMcp] = useState(npxMcp);
+    const [mcp, setMcp] = useState<McpConfig>(npxMcp);
     useEffect(() => { if (storage.kind === "server") void fetch("/config").then((response) => response.json()).then((config) => { if (config.mcp) setMcp(config.mcp); }); }, []);
     const mcpConfig = JSON.stringify({ mcpServers: { "infinite-canvas": mcp } }, null, 2);
     const status = connected ? "Agent 连接已就绪" : enabled && !error ? "正在连接…" : "尚未连接";
+    const packaged = mcp.env?.ELECTRON_RUN_AS_NODE === "1";
 
     if (storage.kind !== "server") return (
         <div className="agent-connection settings-network generation-workspace-controls flex flex-col gap-4">
@@ -53,7 +55,7 @@ export function ConfigExternalAgent() {
                     <Button type="button" variant="ghost" size="xs" onClick={() => void copyText(mcpConfig, "MCP 配置已复制")}><Copy aria-hidden className="size-3.5" />复制 JSON</Button>
                 </div>
                 <pre className="whitespace-pre-wrap break-all text-xs leading-5">{mcpConfig}</pre>
-                <p className="text-muted-foreground">需要本机安装 Node.js 22 或更高版本。源码开发时，也可使用启动终端输出的配置。</p>
+                <p className="text-muted-foreground">{packaged ? "此配置会复用当前桌面版内置的本地程序，无需另外启动服务。" : "需要本机安装 Node.js 22 或更高版本。源码开发时，也可使用启动终端输出的配置。"}</p>
             </section>
         </div>
     );

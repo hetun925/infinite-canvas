@@ -6,8 +6,8 @@ import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
 import { APP_VERSION } from "@workbench/constant/env";
 import { parseChangelog, type ReleaseInfo } from "@workbench/lib/release";
 
-const latestVersionUrl = "https://raw.githubusercontent.com/basketikun/infinite-canvas/main/VERSION";
-const latestChangelogUrl = "https://raw.githubusercontent.com/basketikun/infinite-canvas/main/CHANGELOG.md";
+const latestVersionUrl = "https://raw.githubusercontent.com/hetun925/infinite-canvas/main/VERSION";
+const latestChangelogUrl = "https://raw.githubusercontent.com/hetun925/infinite-canvas/main/CHANGELOG.md";
 
 function readLocalReleases(): ReleaseInfo[] {
     return __APP_RELEASES__ || [];

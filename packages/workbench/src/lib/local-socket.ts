@@ -5,17 +5,26 @@ export function openLocalSocket(path: string, onMessage: (type: string, data: an
     let timer: ReturnType<typeof setTimeout>;
     let closed = false;
     const connect = () => {
+        if (closed) return;
         // Match the page security context so HTTPS deployments do not trigger
         // mixed-content blocking when subscribing to local change events.
         const protocol = location.protocol === "https:" ? "wss:" : "ws:";
         socket = new WebSocket(`${protocol}//${location.host}${path}`);
         socket.onmessage = (event) => {
-            const message = JSON.parse(event.data) as { type: string; data: unknown };
-            onMessage(message.type, message.data);
+            if (typeof event.data !== "string") return;
+            try {
+                const message = JSON.parse(event.data) as unknown;
+                if (message && typeof message === "object" && "type" in message && typeof message.type === "string") {
+                    onMessage(message.type, "data" in message ? message.data : undefined);
+                }
+            } catch {
+                // Ignore malformed frames and keep the push channel alive.
+            }
         };
         socket.onclose = () => {
             if (closed) return;
             onClose();
+            clearTimeout(timer);
             timer = setTimeout(connect, 3000);
         };
     };
@@ -23,6 +32,8 @@ export function openLocalSocket(path: string, onMessage: (type: string, data: an
     return () => {
         closed = true;
         clearTimeout(timer);
+        socket.onmessage = null;
+        socket.onclose = null;
         socket.close();
     };
 }

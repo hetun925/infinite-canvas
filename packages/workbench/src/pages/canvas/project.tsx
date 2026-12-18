@@ -144,6 +144,8 @@ function InfiniteCanvasPage({ project, session }: { project: CanvasProject; sess
     const hasCanvasClipboard = useRef(false);
     const previewRef = useRef<ReturnType<CanvasSession["beginPreview"]> | null>(null);
     const rafRef = useRef<number | null>(null);
+    const selectionFrameRef = useRef<number | null>(null);
+    const selectionPointRef = useRef<{ x: number; y: number } | null>(null);
     const nodeDraggingRef = useRef(false);
     const dragRef = useRef<{
         isDraggingNode: boolean;
@@ -841,18 +843,11 @@ function InfiniteCanvasPage({ project, session }: { project: CanvasProject; sess
         [finishNodeDrag, getConnectionDropTarget, screenToCanvas],
     );
 
-    const handleGlobalPointerMove = useCallback(
-        (event: PointerEvent) => {
+    const updateSelectionAt = useCallback(
+        (clientX: number, clientY: number) => {
             const currentSelection = selectionBoxRef.current;
             if (!currentSelection) return;
-
-            if (event.buttons === 0) {
-                selectionBoxRef.current = null;
-                setSelectionBox(null);
-                return;
-            }
-
-            const world = screenToCanvas(event.clientX, event.clientY);
+            const world = screenToCanvas(clientX, clientY);
             const rectX = Math.min(currentSelection.startWorldX, world.x);
             const rectY = Math.min(currentSelection.startWorldY, world.y);
             const rectW = Math.abs(world.x - currentSelection.startWorldX);
@@ -874,8 +869,36 @@ function InfiniteCanvasPage({ project, session }: { project: CanvasProject; sess
         [screenToCanvas],
     );
 
+    const handleGlobalPointerMove = useCallback(
+        (event: PointerEvent) => {
+            if (!selectionBoxRef.current) return;
+            if (event.buttons === 0) {
+                if (selectionFrameRef.current !== null) cancelAnimationFrame(selectionFrameRef.current);
+                selectionFrameRef.current = null;
+                selectionPointRef.current = null;
+                selectionBoxRef.current = null;
+                setSelectionBox(null);
+                return;
+            }
+            selectionPointRef.current = { x: event.clientX, y: event.clientY };
+            if (selectionFrameRef.current !== null) return;
+            selectionFrameRef.current = requestAnimationFrame(() => {
+                selectionFrameRef.current = null;
+                const point = selectionPointRef.current;
+                selectionPointRef.current = null;
+                if (point) updateSelectionAt(point.x, point.y);
+            });
+        },
+        [updateSelectionAt],
+    );
+
     const handleGlobalMouseUp = useCallback(
         (event: MouseEvent) => {
+            if (selectionFrameRef.current !== null) {
+                cancelAnimationFrame(selectionFrameRef.current);
+                selectionFrameRef.current = null;
+            }
+            selectionPointRef.current = null;
             finishNodeDrag(event.clientX, event.clientY);
 
             selectionBoxRef.current = null;
@@ -901,8 +924,31 @@ function InfiniteCanvasPage({ project, session }: { project: CanvasProject; sess
     );
 
     useEffect(() => {
-        const handlePointerUp = (event: PointerEvent) => finishNodeDrag(event.clientX, event.clientY);
-        const cancelNodeDrag = () => finishNodeDrag();
+        const handlePointerUp = (event: PointerEvent) => {
+            if (selectionBoxRef.current) {
+                if (selectionFrameRef.current !== null) {
+                    cancelAnimationFrame(selectionFrameRef.current);
+                    selectionFrameRef.current = null;
+                }
+                selectionPointRef.current = null;
+                updateSelectionAt(event.clientX, event.clientY);
+                selectionBoxRef.current = null;
+                setSelectionBox(null);
+            }
+            finishNodeDrag(event.clientX, event.clientY);
+        };
+        const cancelNodeDrag = () => {
+            finishNodeDrag();
+            if (selectionFrameRef.current !== null) {
+                cancelAnimationFrame(selectionFrameRef.current);
+                selectionFrameRef.current = null;
+            }
+            selectionPointRef.current = null;
+            if (selectionBoxRef.current) {
+                selectionBoxRef.current = null;
+                setSelectionBox(null);
+            }
+        };
         window.addEventListener("mousemove", handleGlobalMouseMove);
         window.addEventListener("mouseup", handleGlobalMouseUp);
         window.addEventListener("pointerup", handlePointerUp);
@@ -916,8 +962,13 @@ function InfiniteCanvasPage({ project, session }: { project: CanvasProject; sess
             window.removeEventListener("pointercancel", cancelNodeDrag);
             window.removeEventListener("blur", cancelNodeDrag);
             window.removeEventListener("pointermove", handleGlobalPointerMove);
+            if (selectionFrameRef.current !== null) {
+                cancelAnimationFrame(selectionFrameRef.current);
+                selectionFrameRef.current = null;
+            }
+            selectionPointRef.current = null;
         };
-    }, [finishNodeDrag, handleGlobalMouseMove, handleGlobalMouseUp, handleGlobalPointerMove]);
+    }, [finishNodeDrag, handleGlobalMouseMove, handleGlobalMouseUp, handleGlobalPointerMove, updateSelectionAt]);
 
     useEffect(() => {
         const handleKeyDown = (event: KeyboardEvent) => {

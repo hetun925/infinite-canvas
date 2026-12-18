@@ -1,6 +1,6 @@
 import { Bot, CircleAlert, Download, HardDrive, MessageSquareText, Network, Palette, Pencil, Puzzle, Server, Settings2, SlidersHorizontal, Upload, X } from "lucide-react";
 import { Dialog, Tabs } from "radix-ui";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@infinite-canvas/plugin-sdk/ui/button";
 import { PluginScope } from "@infinite-canvas/plugin-sdk/scope";
@@ -13,16 +13,17 @@ import { exportAppConfig, importAppConfig } from "@workbench/services/config-fil
 import { workspaceConfigWrites } from "@workbench/stores/use-workspace-config-store";
 import { getModelConfigIssue, modelOptionLabel, useConfigStore, channelWrites } from "@workbench/stores/use-config-store";
 import { listCallScripts, useCallScriptStore } from "@workbench/stores/use-call-script-store";
-import { ConfigAppearance } from "./config-appearance";
-import { ConfigChannels } from "./config-channels";
-import { ConfigExternalAgent } from "./config-external-agent";
-import { ConfigLocalProxy } from "./config-local-proxy";
-import { ConfigLocalStorage } from "./config-local-storage";
-import { ConfigObjectStorage } from "./config-object-storage";
-import { ConfigPlugins } from "./config-plugins";
-import { ConfigPreferences } from "./config-preferences";
-import { ConfigPromptSources } from "./config-prompt-sources";
 import styles from "./app-config-modal.module.css";
+
+const ConfigChannels = lazy(() => import("./config-channels").then(({ ConfigChannels }) => ({ default: ConfigChannels })));
+const ConfigExternalAgent = lazy(() => import("./config-external-agent").then(({ ConfigExternalAgent }) => ({ default: ConfigExternalAgent })));
+const ConfigPlugins = lazy(() => import("./config-plugins").then(({ ConfigPlugins }) => ({ default: ConfigPlugins })));
+const ConfigAppearance = lazy(() => import("./config-appearance").then(({ ConfigAppearance }) => ({ default: ConfigAppearance })));
+const ConfigLocalProxy = lazy(() => import("./config-local-proxy").then(({ ConfigLocalProxy }) => ({ default: ConfigLocalProxy })));
+const ConfigObjectStorage = lazy(() => import("./config-object-storage").then(({ ConfigObjectStorage }) => ({ default: ConfigObjectStorage })));
+const ConfigPreferences = lazy(() => import("./config-preferences").then(({ ConfigPreferences }) => ({ default: ConfigPreferences })));
+const ConfigPromptSources = lazy(() => import("./config-prompt-sources").then(({ ConfigPromptSources }) => ({ default: ConfigPromptSources })));
+const ConfigLocalStorage = lazy(() => import("./config-local-storage").then(({ ConfigLocalStorage }) => ({ default: ConfigLocalStorage })));
 
 type SettingsTab = { id: string; title: string; icon: ReactNode; page?: boolean; hidden?: boolean; Content: (props: { signal: AbortSignal }) => ReactNode };
 const allTabs: SettingsTab[] = [
@@ -115,11 +116,11 @@ function AppConfigPanel() {
         <Tabs.Content key={activeId} value={activeId} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             {current.page ? <>
                 {configNotice ? <div className="shrink-0 px-4 pt-4">{configNotice}</div> : null}
-                {content}
+                <Suspense fallback={<p role="status" className="p-6 text-sm text-muted-foreground">正在加载设置…</p>}>{content}</Suspense>
             </> : <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 lg:px-8">
                 <h2 className="m-0 mb-6 text-base font-semibold">{current.title}</h2>
                 {configNotice}
-                {content}
+                <Suspense fallback={<p role="status" className="py-6 text-sm text-muted-foreground">正在加载设置…</p>}>{content}</Suspense>
             </div>}
         </Tabs.Content>
         <input ref={configInputRef} type="file" accept="application/json,.json" className="hidden" onChange={(event) => {

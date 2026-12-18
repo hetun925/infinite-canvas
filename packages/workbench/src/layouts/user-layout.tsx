@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useId, useLayoutEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useContext, useEffect, useId, useLayoutEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useMatch } from "react-router-dom";
 import { Puzzle } from "lucide-react";
@@ -7,8 +7,6 @@ import { layouts, pages } from "@infinite-canvas/plugin-sdk/builtin";
 import type { RegisteredContribution, ScopeBinding } from "@infinite-canvas/plugin-sdk/runtime";
 import type { PluginScope } from "@infinite-canvas/plugin-sdk/scope";
 import { CanvasMcpBridge } from "@workbench/components/agent/canvas-mcp-bridge";
-import { AgentPanel } from "@workbench/components/agent/agent-panel";
-import { AppConfigModal } from "@workbench/components/layout/app-config-modal";
 import { AppSidebar } from "@workbench/components/layout/app-sidebar";
 import { AppTopBar } from "@workbench/components/layout/app-top-bar";
 import { AppTopNav } from "@workbench/components/layout/app-top-nav";
@@ -20,8 +18,19 @@ import { getPluginContributions } from "@workbench/lib/plugins/runtime";
 import { createLayoutViewScope, getSelectedLayout } from "@workbench/lib/plugins/layout";
 import { resolveNavigation } from "@workbench/lib/plugins/navigation";
 import { workspaceBinding } from "@workbench/lib/plugins/registry";
+import { useConfigStore } from "@workbench/stores/use-config-store";
 import { usePluginStore } from "@workbench/stores/use-plugin-store";
 import { usePluginViewScope } from "@workbench/hooks/use-plugin-view-scope";
+
+const AgentPanel = lazy(() => import("@workbench/components/agent/agent-panel").then(({ AgentPanel }) => ({ default: AgentPanel })));
+const AppConfigModal = lazy(() => import("@workbench/components/layout/app-config-modal").then(({ AppConfigModal }) => ({ default: AppConfigModal })));
+
+function ConfigModalHost({ configOpen, noticeOpen }: { configOpen: boolean; noticeOpen: boolean }) {
+    const [activated, setActivated] = useState(false);
+    useEffect(() => { if (configOpen || noticeOpen) setActivated(true); }, [configOpen, noticeOpen]);
+    if (!activated) return null;
+    return <Suspense fallback={null}><AppConfigModal noticeOpen={noticeOpen} /></Suspense>;
+}
 
 const brand = <Link to="/" className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-base font-medium tracking-tight">
     <span className="size-5 bg-current" style={{ mask: "url(/logo.svg) center / contain no-repeat" }} />无限画布
@@ -56,6 +65,7 @@ export default function UserLayout({ children }: { children: ReactNode }) {
     const { pathname } = useLocation();
     const canvas = useMatch("/canvas/:id");
     const extension = useMatch("/extensions/:pageId");
+    const configOpen = useConfigStore((state) => state.isConfigOpen);
     usePluginStore((state) => state.revision);
     usePluginStore((state) => state.layoutSelection);
     const viewId = useId();
@@ -114,9 +124,9 @@ export default function UserLayout({ children }: { children: ReactNode }) {
                 </PluginBoundary> : standard}
             </div>
             {createPortal(children, pageRoot)}
-            <StorageNotice>{(noticeOpen) => <AppConfigModal noticeOpen={noticeOpen} />}</StorageNotice>
+            <StorageNotice>{(noticeOpen) => <ConfigModalHost configOpen={configOpen} noticeOpen={noticeOpen} />}</StorageNotice>
             <CanvasMcpBridge />
-            <AgentPanel />
+            {canvas ? <Suspense fallback={null}><AgentPanel /></Suspense> : null}
         </div>
     </NavigationCatalogContext.Provider>;
 }

@@ -168,7 +168,7 @@ npx -y @basketikun/infinite-canvas@latest serve --open
 ### 本地开发
 
 ```bash
-git clone git@github.com:basketikun/infinite-canvas.git
+git clone git@github.com:hetun925/infinite-canvas.git
 cd infinite-canvas
 pnpm install --frozen-lockfile
 pnpm dev --open

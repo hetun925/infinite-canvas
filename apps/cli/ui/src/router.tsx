@@ -1,21 +1,23 @@
+import { lazy, Suspense } from "react";
 import { PluginPageView } from "@infinite-canvas/workbench/components/plugins/plugin-contributions";
 import { createBrowserRouter, Outlet } from "react-router-dom";
 
 import UserLayout from "@infinite-canvas/workbench/layouts/user-layout";
-import AssetsPage from "@infinite-canvas/workbench/pages/assets";
-import CanvasPage from "@infinite-canvas/workbench/pages/canvas";
-import CanvasProjectPage from "@infinite-canvas/workbench/pages/canvas/project";
-import CreatePage from "@infinite-canvas/workbench/pages/create";
-import CreateHistoryPage from "@infinite-canvas/workbench/pages/create/history";
-import HomePage from "@infinite-canvas/workbench/pages/home";
-import NotFound from "@infinite-canvas/workbench/pages/not-found";
-import PromptsPage from "@infinite-canvas/workbench/pages/prompts";
+
+const AssetsPage = lazy(() => import("@infinite-canvas/workbench/pages/assets"));
+const CanvasPage = lazy(() => import("@infinite-canvas/workbench/pages/canvas"));
+const CanvasProjectPage = lazy(() => import("@infinite-canvas/workbench/pages/canvas/project"));
+const CreatePage = lazy(() => import("@infinite-canvas/workbench/pages/create"));
+const CreateHistoryPage = lazy(() => import("@infinite-canvas/workbench/pages/create/history"));
+const HomePage = lazy(() => import("@infinite-canvas/workbench/pages/home"));
+const NotFound = lazy(() => import("@infinite-canvas/workbench/pages/not-found"));
+const PromptsPage = lazy(() => import("@infinite-canvas/workbench/pages/prompts"));
 
 export const router = createBrowserRouter([
     {
         element: (
             <UserLayout>
-                <Outlet />
+                <Suspense fallback={<main className="grid h-full place-items-center text-sm text-muted-foreground">正在加载页面…</main>}><Outlet /></Suspense>
             </UserLayout>
         ),
         children: [
