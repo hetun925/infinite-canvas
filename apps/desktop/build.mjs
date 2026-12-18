@@ -21,7 +21,7 @@ try {
     }
     await cp(new URL("main.mjs", import.meta.url), join(temporary, "main.mjs"));
     await cp(new URL("assets/icon.png", import.meta.url), join(temporary, "icon.png")).catch(() => {});
-    await writeFile(join(temporary, "package.json"), JSON.stringify({ name: "infinite-canvas", productName: pkg.productName, version, type: "module", main: "main.mjs" }));
+    await writeFile(join(temporary, "package.json"), JSON.stringify({ name: "infinite-canvas", productName: pkg.productName, author: pkg.author, version, type: "module", main: "main.mjs" }));
     const outDir = process.env.DESKTOP_OUT_DIR || fileURLToPath(new URL("dist/", import.meta.url));
     await packager({
         dir: temporary, out: outDir, name: pkg.productName, appVersion: version,
@@ -41,7 +41,8 @@ try {
             await writeFile(join(cliDest, "package.json"), JSON.stringify(cliPkg, null, 2));
             const args = ["install", "--prod", "--ignore-scripts", "--ignore-workspace", "--prefer-offline", "--config.node-linker=hoisted"];
             if (process.platform === "win32" && /\.(?:cmd|bat)$/i.test(pnpmBin)) {
-                execFileSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `"${pnpmBin}" ${args.join(" ")}`], { cwd: cliDest, stdio: "inherit" });
+                const command = `${/\s/.test(pnpmBin) ? `""${pnpmBin}" ${args.join(" ")}"` : `${pnpmBin} ${args.join(" ")}`}`;
+                execFileSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", command], { cwd: cliDest, stdio: "inherit" });
             } else {
                 execFileSync(pnpmBin, args, { cwd: cliDest, stdio: "inherit" });
             }

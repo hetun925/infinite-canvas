@@ -19,3 +19,5 @@ description: 已实现、仍需人工确认的关键场景
 | HTTPS 本地事件连接 | 通过 HTTPS 打开工作台并触发跨页面保存事件：连接使用安全 WebSocket，不出现 mixed content 错误。 |
 | 页面按需加载 | 首次打开首页，再依次进入创作、画布、资产和设置：页面正常显示，网络面板中对应页面脚本只在进入时加载；设置页签切换时仅加载当前设置。 |
 | 桌面版复用 MCP | 启动桌面版并打开「设置 → Agent配置」：复制出的配置指向当前程序并包含 `ELECTRON_RUN_AS_NODE`，外部助手可直接连接现有服务，不再要求另装上游 CLI。 |
+| Docker 镜像部署 | 拉取 `ghcr.io/hetun925/infinite-canvas:v1.0.2` 后执行 `docker compose up -d`：首页、SPA 子路由、入口脚本和运行期 `config.js` 均可加载；带哈希的静态资源长期缓存，HTML 和 `config.js` 不缓存。 |
+| 全量工程检查 | 在全新安装环境中执行 `pnpm check` 与 `pnpm --filter @infinite-canvas/workbench test:plugin-build`：类型检查、边界 lint、插件回归和临时插件打包全部通过。 |
