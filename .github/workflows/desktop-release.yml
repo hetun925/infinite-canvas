@@ -115,7 +115,7 @@ jobs:
           }
 
           # Verify UTF-8 Chinese filenames inside both portable ZIPs
-          python -c @"
+          python -X utf8 -c @"
           import sys, zipfile
           for zname, folder in [
               (r'$out\无限画布-Portable-$ver-win-x64.zip', '无限画布-win32-x64'),
