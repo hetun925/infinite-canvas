@@ -64,14 +64,14 @@ jobs:
       - name: Build CLI
         run: pnpm build:cli
 
-      - name: Package Windows x64 and x32 portable builds
+      - name: Package Windows x64 portable build
         shell: pwsh
         env:
           DESKTOP_OUT_DIR: ${{ runner.temp }}\desktop-dist
         run: |
-          node apps/desktop/build.mjs --arch all --zip --out $env:DESKTOP_OUT_DIR
+          node apps/desktop/build.mjs --arch x64 --zip --out $env:DESKTOP_OUT_DIR
 
-      - name: Build NSIS installers (x64 and x32)
+      - name: Build NSIS installer (x64)
         shell: pwsh
         env:
           DESKTOP_OUT_DIR: ${{ runner.temp }}\desktop-dist
@@ -80,15 +80,10 @@ jobs:
           $out = $env:DESKTOP_OUT_DIR
           $ver = $env:APP_VERSION
           $x64Dir = Join-Path $out "无限画布-win32-x64"
-          $x32Dir = Join-Path $out "无限画布-win32-ia32"
           if (-not (Test-Path $x64Dir)) { throw "Missing x64 dir: $x64Dir" }
-          if (-not (Test-Path $x32Dir)) { throw "Missing ia32 dir: $x32Dir" }
 
           & makensis "/DAPP_VERSION=$ver" "/DARCH=x64" "/DSOURCE_DIR=$x64Dir" "/DOUT_FILE=$out\无限画布-Setup-$ver-x64.exe" apps/desktop/installer.nsi
           if ($LASTEXITCODE -ne 0) { throw "NSIS x64 build failed" }
-
-          & makensis "/DAPP_VERSION=$ver" "/DARCH=x32" "/DSOURCE_DIR=$x32Dir" "/DOUT_FILE=$out\无限画布-Setup-$ver-x32.exe" apps/desktop/installer.nsi
-          if ($LASTEXITCODE -ne 0) { throw "NSIS x32 build failed" }
 
       - name: Verify archives and generate SHA256SUMS
         shell: pwsh
@@ -102,9 +97,7 @@ jobs:
           $tag = $env:RELEASE_TAG
           $pairs = @(
             @{ src = "无限画布-Portable-$ver-win-x64.zip"; dst = "infinite-canvas-Portable-$ver-win-x64.zip" },
-            @{ src = "无限画布-Setup-$ver-x64.exe";        dst = "infinite-canvas-Setup-$ver-x64.exe" },
-            @{ src = "无限画布-Portable-$ver-win-x32.zip"; dst = "infinite-canvas-Portable-$ver-win-x32.zip" },
-            @{ src = "无限画布-Setup-$ver-x32.exe";        dst = "infinite-canvas-Setup-$ver-x32.exe" }
+            @{ src = "无限画布-Setup-$ver-x64.exe";        dst = "infinite-canvas-Setup-$ver-x64.exe" }
           )
 
           foreach ($p in $pairs) {
@@ -116,18 +109,16 @@ jobs:
             Write-Host "OK: $($p.dst) ($sizeMB MB)"
           }
 
-          # Verify UTF-8 Chinese filenames inside both portable ZIPs
+          # Verify UTF-8 Chinese filenames inside portable ZIP
           python -X utf8 -c @"
-          import sys, zipfile
-          for zname, folder in [
-              (r'$out\infinite-canvas-Portable-$ver-win-x64.zip', '无限画布-win32-x64'),
-              (r'$out\infinite-canvas-Portable-$ver-win-x32.zip', '无限画布-win32-x32'),
-          ]:
-              with zipfile.ZipFile(zname, 'r') as zf:
-                  names = set(zf.namelist())
-                  for req in [f'{folder}/无限画布.exe', f'{folder}/resources/app/cli/dist/index.js']:
-                      assert req in names, f'Missing {req} in {zname}'
-                  print(f'ZIP verified: {zname} ({len(names)} entries)')
+          import zipfile
+          zname = r'$out\infinite-canvas-Portable-$ver-win-x64.zip'
+          folder = '无限画布-win32-x64'
+          with zipfile.ZipFile(zname, 'r') as zf:
+              names = set(zf.namelist())
+              for req in [f'{folder}/无限画布.exe', f'{folder}/resources/app/cli/dist/index.js']:
+                  assert req in names, f'Missing {req} in {zname}'
+              print(f'ZIP verified: {zname} ({len(names)} entries)')
           "@
           if ($LASTEXITCODE -ne 0) { throw "ZIP UTF-8 verification failed" }
 
@@ -164,9 +155,7 @@ jobs:
           $tag = $env:RELEASE_TAG
           $assets = @(
             @{ name = "infinite-canvas-Portable-$ver-win-x64.zip"; label = "无限画布-Portable-$ver-win-x64.zip (免安装绿色版)" },
-            @{ name = "infinite-canvas-Setup-$ver-x64.exe";        label = "无限画布-Setup-$ver-x64.exe (Windows 安装包)" },
-            @{ name = "infinite-canvas-Portable-$ver-win-x32.zip"; label = "无限画布-Portable-$ver-win-x32.zip (免安装绿色版)" },
-            @{ name = "infinite-canvas-Setup-$ver-x32.exe";        label = "无限画布-Setup-$ver-x32.exe (Windows 安装包)" }
+            @{ name = "infinite-canvas-Setup-$ver-x64.exe";        label = "无限画布-Setup-$ver-x64.exe (Windows 安装包)" }
           )
           $files = @($assets | ForEach-Object { Join-Path $out $_.name }) + (Join-Path $out "SHA256SUMS-$tag.txt")
           $null = gh release view $tag 2>$null

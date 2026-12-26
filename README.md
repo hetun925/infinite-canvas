@@ -32,16 +32,15 @@
 
 适合个人在本机使用，包含完整界面、本地服务、内置 MCP 配置和插件能力，无需单独启动 Python 或 HTTP 服务。
 
-从 [GitHub Releases](https://github.com/hetun925/infinite-canvas/releases/latest) 下载对应架构的 Windows 发行包：
+从 [GitHub Releases](https://github.com/hetun925/infinite-canvas/releases/latest) 下载 Windows x64 发行包：
 
 | 架构 | 免安装绿色版 (Portable ZIP) | Windows 安装包 (Setup EXE) |
 | --- | --- | --- |
 | Windows x64（64 位） | `infinite-canvas-Portable-1.1.2-win-x64.zip` | `infinite-canvas-Setup-1.1.2-x64.exe` |
-| Windows x32（32 位） | `infinite-canvas-Portable-1.1.2-win-x32.zip` | `infinite-canvas-Setup-1.1.2-x32.exe` |
 
-免安装绿色版完整解压后运行 `无限画布-win32-x64\无限画布.exe`（或 `无限画布-win32-x32\无限画布.exe`），请保留整个目录结构，不要只移动可执行文件。安装包支持桌面与开始菜单快捷方式、卸载与无损升级。作品默认保存在 `%USERPROFILE%\.infinite-canvas\workspace`，也可以在启动时通过 `--data-dir <目录>` 指定其他工作区。发行页面同时附带 `SHA256SUMS-v1.1.2.txt` 校验文件。
+免安装绿色版完整解压后运行 `无限画布-win32-x64\无限画布.exe`，请保留整个目录结构，不要只移动可执行文件。安装包支持桌面与开始菜单快捷方式、卸载与无损升级。作品默认保存在 `%USERPROFILE%\.infinite-canvas\workspace`，也可以在启动时通过 `--data-dir <目录>` 指定其他工作区。发行页面同时附带 `SHA256SUMS-v1.1.2.txt` 校验文件。
 
-桌面版提供 Windows x64（Electron 45.8.2）与 x32（Electron 43.10.1）双架构发行包；源码方式可用 `node apps/desktop/build.mjs --arch all --zip` 构建，详见 [桌面版说明](apps/desktop/README.md)。
+桌面版默认发布 Windows x64（Electron 45.8.2）免安装绿色版与安装包；源码方式可用 `node apps/desktop/build.mjs --arch x64 --zip` 构建，详见 [桌面版说明](apps/desktop/README.md)。
 
 ### Docker 纯 Web 版
 
