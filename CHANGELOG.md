@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## v1.1.1 - 2026-12-26
+
++ [修复] 修复 `openai-video`（Videos 协议视频）与 `openai-multimodal-video`（Videos 扩展协议视频）在对接仅接受 JSON 的 FastAPI/Pydantic v2 网关（如 muse2api）时，因提交 `multipart/form-data` 触发 `422 model_attributes_type`（「Input should be a valid dictionary or object to extract fields from」）报错的问题；当检测到 `415` 或 `400`/`422` `model_attributes_type` / `json_invalid` 等不兼容错误时，自动回退为标准 JSON 请求重试（兼容 `seconds`/`duration`、`resolution`/`resolution_name`、`ratio`/`aspect_ratio` 与素材 URL / Data URL），并补充单元测试覆盖。
++ [优化] 桌面发行工作流自动将 GitHub Release 上传文件名规范为 ASCII（`infinite-canvas-...`）以匹配 `SHA256SUMS`，并自动写入中文显示标签（`label`）。
+
 ## v1.1.0 - 2026-12-26
 
 + [新增] 桌面发行新增 Windows x64 与 x32（ia32）双架构免安装绿色版 ZIP 和中文 NSIS 安装包（Setup EXE），并接入 GitHub Actions 自动构建与校验文件发布。

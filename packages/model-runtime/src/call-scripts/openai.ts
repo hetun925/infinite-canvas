@@ -235,6 +235,18 @@ if (taskId) {
 if (images.length > 1 || videos.length || audios.length) {
     throw new Error("SCRIPT_VIDEO_REFERENCES_UNSUPPORTED");
 }
+function shouldFallbackToJson(error) {
+    const status = error?.response?.status;
+    if (status === 415) return true;
+    if (status !== 400 && status !== 422) return false;
+    let text = "";
+    try {
+        text = JSON.stringify(error.response?.data ?? "");
+    } catch {
+        text = String(error.message ?? "");
+    }
+    return /model_attributes_type|valid dictionary|unsupported media type|application\/json|json_invalid/i.test(text);
+}
 const form = new FormData();
 form.set("model", model);
 form.set("prompt", prompt);
@@ -245,7 +257,34 @@ if (options.size) {
 if (images.length) {
     form.append("input_reference", await utils.toBlob(images[0]), "reference.png");
 }
-const created = unwrap(await utils.http.post("/videos", form));
+let created;
+try {
+    created = unwrap(await utils.http.post("/videos", form));
+} catch (error) {
+    if (!shouldFallbackToJson(error)) throw error;
+    const seconds = Number(options.seconds);
+    const body = { model, prompt };
+    if (Number.isFinite(seconds) && seconds > 0) {
+        body.seconds = seconds;
+        body.duration = seconds;
+    }
+    if (options.size) body.size = options.size;
+    if (options.resolution) {
+        body.resolution = options.resolution;
+        body.resolution_name = options.resolution;
+    }
+    if (options.ratio && options.ratio !== "auto") {
+        body.ratio = options.ratio;
+        body.aspect_ratio = options.ratio;
+    }
+    if (options.generateAudio !== undefined) body.generate_audio = options.generateAudio;
+    if (options.watermark !== undefined) body.watermark = options.watermark;
+    if (options.mode !== undefined) body.mode = options.mode;
+    if (images.length) {
+        body.images = [/^https?:|^data:/.test(images[0]) ? images[0] : await utils.toDataUrl(images[0])];
+    }
+    created = unwrap(await utils.http.post("/videos", body));
+}
 return { id: created.id };`),
     },
     {
@@ -296,6 +335,18 @@ if (taskId) {
     }
     return { status: "pending" };
 }
+function shouldFallbackToJson(error) {
+    const status = error?.response?.status;
+    if (status === 415) return true;
+    if (status !== 400 && status !== 422) return false;
+    let text = "";
+    try {
+        text = JSON.stringify(error.response?.data ?? "");
+    } catch {
+        text = String(error.message ?? "");
+    }
+    return /model_attributes_type|valid dictionary|unsupported media type|application\/json|json_invalid/i.test(text);
+}
 const { seconds, size, resolution, ratio, generateAudio, watermark, mode } = options;
 const form = new FormData();
 for (const [key, value] of Object.entries({
@@ -325,7 +376,34 @@ for (const url of videos) {
 for (const url of audios) {
     form.append("audio[]", await utils.toBlob(url), "ref.mp3");
 }
-const created = unwrap(await utils.http.post("/videos", form));
+let created;
+try {
+    created = unwrap(await utils.http.post("/videos", form));
+} catch (error) {
+    if (!shouldFallbackToJson(error)) throw error;
+    const toJsonMedia = async (item) => (/^https?:|^data:/.test(item) ? item : await utils.toDataUrl(item));
+    const parsedSeconds = Number(seconds);
+    const body = { model, prompt, size: size || "1280x720" };
+    if (Number.isFinite(parsedSeconds) && parsedSeconds > 0) {
+        body.seconds = parsedSeconds;
+        body.duration = parsedSeconds;
+    }
+    if (resolution) {
+        body.resolution = resolution;
+        body.resolution_name = resolution;
+    }
+    if (ratio && ratio !== "auto") {
+        body.ratio = ratio;
+        body.aspect_ratio = ratio;
+    }
+    if (generateAudio !== undefined) body.generate_audio = generateAudio;
+    if (watermark !== undefined) body.watermark = watermark;
+    if (mode !== undefined) body.mode = mode;
+    if (images.length) body.images = await Promise.all(images.map(toJsonMedia));
+    if (videos.length) body.videos = await Promise.all(videos.map(toJsonMedia));
+    if (audios.length) body.audios = await Promise.all(audios.map(toJsonMedia));
+    created = unwrap(await utils.http.post("/videos", body));
+}
 return { id: created.id };`),
     },
     {

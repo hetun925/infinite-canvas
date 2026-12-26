@@ -1261,3 +1261,74 @@ for (const fixture of fixtures) {
         }
     });
 }
+
+for (const id of ["openai-video", "openai-multimodal-video"]) {
+    const script = builtinCallScripts.find((item) => item.id === id)!;
+    test(`${script.name} [${id}] 在 JSON 网关返回 model_attributes_type 422 时自动回退 JSON`, async () => {
+        const pydantic422 = Object.assign(new Error("Request failed with status code 422"), {
+            response: {
+                status: 422,
+                data: {
+                    error: {
+                        message: "请求参数校验失败：[{'type': 'model_attributes_type', 'loc': ('body',), 'msg': 'Input should be a valid dictionary or object to extract fields from'}]",
+                    },
+                },
+            },
+        });
+        const expectedForm = id === "openai-video" ? [
+            ["model", "test-model"], ["prompt", "测试提示词"], ["seconds", "6"], ["size", "1280x720"],
+            ["input_reference", { name: "reference.png", type: "image/png", text: "image" }],
+        ] : [
+            ["model", "test-model"], ["prompt", "测试提示词"], ["seconds", "6"], ["size", "1280x720"],
+            ["resolution_name", "720p"], ["generate_audio", "true"], ["watermark", "false"], ["mode", "reference"], ["ratio", "16:9"],
+            ["image[]", { name: "ref.png", type: "image/png", text: "image" }],
+            ["images", { name: "ref.png", type: "image/png", text: "image" }],
+        ];
+        await checkCase(script, {
+            name: "422 model_attributes_type 自动回退 JSON",
+            input: { images: [imageUrl], ...(id === "openai-multimodal-video" ? { options: { mode: "reference" } } : {}) },
+            steps: [
+                { method: "post", url: root + "/v1/videos", headers: bearer, data: expectedForm, response: pydantic422 },
+                {
+                    method: "post",
+                    url: root + "/v1/videos",
+                    headers: bearer,
+                    data: {
+                        model: "test-model",
+                        prompt: "测试提示词",
+                        seconds: 6,
+                        duration: 6,
+                        size: "1280x720",
+                        resolution: "720p",
+                        resolution_name: "720p",
+                        ratio: "16:9",
+                        aspect_ratio: "16:9",
+                        generate_audio: true,
+                        watermark: false,
+                        mode: id === "openai-video" ? "frames" : "reference",
+                        images: [imageUrl],
+                    },
+                    response: { id: "task-json-1", status: "queued" },
+                },
+            ],
+            result: { id: "task-json-1" },
+        });
+    });
+
+    test(`${script.name} [${id}] 在无关 422 或 500 错误时不盲目重试`, async () => {
+        const other422 = Object.assign(new Error("Request failed with status code 422"), {
+            response: { status: 422, data: { error: { message: "prompt is required" } } },
+        });
+        const expectedForm = id === "openai-video" ? [
+            ["model", "test-model"], ["prompt", "测试提示词"], ["seconds", "6"], ["size", "1280x720"],
+        ] : [
+            ["model", "test-model"], ["prompt", "测试提示词"], ["seconds", "6"], ["size", "1280x720"],
+            ["resolution_name", "720p"], ["generate_audio", "true"], ["watermark", "false"], ["mode", "frames"], ["ratio", "16:9"],
+        ];
+        await checkCase(script, {
+            name: "无关 422 不重试",
+            steps: [{ method: "post", url: root + "/v1/videos", headers: bearer, data: expectedForm, response: other422 }],
+            error: /422/,
+        });
+    });
+}

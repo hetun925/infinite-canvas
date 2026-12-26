@@ -100,26 +100,28 @@ jobs:
           $out = $env:DESKTOP_OUT_DIR
           $ver = $env:APP_VERSION
           $tag = $env:RELEASE_TAG
-          $assets = @(
-            "无限画布-Portable-$ver-win-x64.zip",
-            "无限画布-Setup-$ver-x64.exe",
-            "无限画布-Portable-$ver-win-x32.zip",
-            "无限画布-Setup-$ver-x32.exe"
+          $pairs = @(
+            @{ src = "无限画布-Portable-$ver-win-x64.zip"; dst = "infinite-canvas-Portable-$ver-win-x64.zip" },
+            @{ src = "无限画布-Setup-$ver-x64.exe";        dst = "infinite-canvas-Setup-$ver-x64.exe" },
+            @{ src = "无限画布-Portable-$ver-win-x32.zip"; dst = "infinite-canvas-Portable-$ver-win-x32.zip" },
+            @{ src = "无限画布-Setup-$ver-x32.exe";        dst = "infinite-canvas-Setup-$ver-x32.exe" }
           )
 
-          foreach ($name in $assets) {
-            $path = Join-Path $out $name
-            if (-not (Test-Path $path)) { throw "Missing asset: $path" }
-            $sizeMB = [math]::Round((Get-Item $path).Length / 1MB, 2)
-            Write-Host "OK: $name ($sizeMB MB)"
+          foreach ($p in $pairs) {
+            $srcPath = Join-Path $out $p.src
+            $dstPath = Join-Path $out $p.dst
+            if (-not (Test-Path $srcPath)) { throw "Missing asset: $srcPath" }
+            Move-Item -Path $srcPath -Destination $dstPath -Force
+            $sizeMB = [math]::Round((Get-Item $dstPath).Length / 1MB, 2)
+            Write-Host "OK: $($p.dst) ($sizeMB MB)"
           }
 
           # Verify UTF-8 Chinese filenames inside both portable ZIPs
           python -X utf8 -c @"
           import sys, zipfile
           for zname, folder in [
-              (r'$out\无限画布-Portable-$ver-win-x64.zip', '无限画布-win32-x64'),
-              (r'$out\无限画布-Portable-$ver-win-x32.zip', '无限画布-win32-x32'),
+              (r'$out\infinite-canvas-Portable-$ver-win-x64.zip', '无限画布-win32-x64'),
+              (r'$out\infinite-canvas-Portable-$ver-win-x32.zip', '无限画布-win32-x32'),
           ]:
               with zipfile.ZipFile(zname, 'r') as zf:
                   names = set(zf.namelist())
@@ -130,9 +132,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "ZIP UTF-8 verification failed" }
 
           $sumFile = Join-Path $out "SHA256SUMS-$tag.txt"
-          $lines = foreach ($name in $assets) {
-            $hash = (Get-FileHash -Path (Join-Path $out $name) -Algorithm SHA256).Hash.ToLowerInvariant()
-            "$hash  $name"
+          $lines = foreach ($p in $pairs) {
+            $hash = (Get-FileHash -Path (Join-Path $out $p.dst) -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($p.dst)"
           }
           [System.IO.File]::WriteAllLines($sumFile, $lines, [System.Text.UTF8Encoding]::new($false))
           Get-Content $sumFile
@@ -142,8 +144,8 @@ jobs:
         with:
           name: windows-release-assets
           path: |
-            ${{ runner.temp }}\desktop-dist\无限画布-Portable-*.zip
-            ${{ runner.temp }}\desktop-dist\无限画布-Setup-*.exe
+            ${{ runner.temp }}\desktop-dist\infinite-canvas-Portable-*.zip
+            ${{ runner.temp }}\desktop-dist\infinite-canvas-Setup-*.exe
             ${{ runner.temp }}\desktop-dist\SHA256SUMS-*.txt
           if-no-files-found: error
           retention-days: 7
@@ -160,17 +162,31 @@ jobs:
           $out = $env:DESKTOP_OUT_DIR
           $ver = $env:APP_VERSION
           $tag = $env:RELEASE_TAG
-          $files = @(
-            (Join-Path $out "无限画布-Portable-$ver-win-x64.zip"),
-            (Join-Path $out "无限画布-Setup-$ver-x64.exe"),
-            (Join-Path $out "无限画布-Portable-$ver-win-x32.zip"),
-            (Join-Path $out "无限画布-Setup-$ver-x32.exe"),
-            (Join-Path $out "SHA256SUMS-$tag.txt")
+          $assets = @(
+            @{ name = "infinite-canvas-Portable-$ver-win-x64.zip"; label = "无限画布-Portable-$ver-win-x64.zip (免安装绿色版)" },
+            @{ name = "infinite-canvas-Setup-$ver-x64.exe";        label = "无限画布-Setup-$ver-x64.exe (Windows 安装包)" },
+            @{ name = "infinite-canvas-Portable-$ver-win-x32.zip"; label = "无限画布-Portable-$ver-win-x32.zip (免安装绿色版)" },
+            @{ name = "infinite-canvas-Setup-$ver-x32.exe";        label = "无限画布-Setup-$ver-x32.exe (Windows 安装包)" }
           )
-          $exists = gh release view $tag 2>$null
+          $files = @($assets | ForEach-Object { Join-Path $out $_.name }) + (Join-Path $out "SHA256SUMS-$tag.txt")
+          $null = gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag @files --clobber
           } else {
             gh release create $tag @files --title "Infinite Canvas $tag" --generate-notes
           }
           if ($LASTEXITCODE -ne 0) { throw "Failed to publish GitHub release assets" }
+
+          # Patch Chinese display labels on GitHub Release assets
+          $repo = $env:GITHUB_REPOSITORY
+          $relAssets = gh api "repos/$repo/releases/tags/$tag" --jq '.assets' | ConvertFrom-Json
+          foreach ($a in $assets) {
+            $match = $relAssets | Where-Object { $_.name -eq $a.name } | Select-Object -First 1
+            if ($match) {
+              $body = @{ name = $a.name; label = $a.label } | ConvertTo-Json -Compress
+              $tmp = New-TemporaryFile
+              [System.IO.File]::WriteAllText($tmp.FullName, $body, [System.Text.UTF8Encoding]::new($false))
+              gh api -X PATCH "repos/$repo/releases/assets/$($match.id)" --input $tmp.FullName | Out-Null
+              Remove-Item $tmp.FullName -Force
+            }
+          }
