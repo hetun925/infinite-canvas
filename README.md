@@ -32,21 +32,16 @@
 
 适合个人在本机使用，包含完整界面、本地服务、内置 MCP 配置和插件能力，无需单独启动 Python 或 HTTP 服务。
 
-从 [GitHub Releases](https://github.com/hetun925/infinite-canvas/releases/latest) 下载 Windows 发行包：
+从 [GitHub Releases](https://github.com/hetun925/infinite-canvas/releases/latest) 下载对应架构的 Windows 发行包：
 
-```text
-无限画布-v1.0.2-win32-x64.zip
-```
+| 架构 | 免安装绿色版 (Portable ZIP) | Windows 安装包 (Setup EXE) |
+| --- | --- | --- |
+| Windows x64（64 位） | `无限画布-Portable-1.1.0-win-x64.zip` | `无限画布-Setup-1.1.0-x64.exe` |
+| Windows x32（32 位） | `无限画布-Portable-1.1.0-win-x32.zip` | `无限画布-Setup-1.1.0-x32.exe` |
 
-将压缩包完整解压后运行：
+免安装绿色版完整解压后运行 `无限画布-win32-x64\无限画布.exe`（或 `无限画布-win32-x32\无限画布.exe`），请保留整个目录结构，不要只移动可执行文件。安装包支持桌面与开始菜单快捷方式、卸载与无损升级。作品默认保存在 `%USERPROFILE%\.infinite-canvas\workspace`，也可以在启动时通过 `--data-dir <目录>` 指定其他工作区。发行页面同时附带 `SHA256SUMS-v1.1.0.txt` 校验文件。
 
-```text
-无限画布-win32-x64\无限画布.exe
-```
-
-请保留整个目录结构，不要只移动可执行文件。作品默认保存在 `%USERPROFILE%\.infinite-canvas\workspace`，也可以在启动时通过 `--data-dir <目录>` 指定其他工作区。发行页面同时附带对应版本的 SHA-256 校验文件。
-
-桌面版当前提供 Windows x64 包；源码方式可在当前系统支持的 Electron 平台上构建，详见 [桌面版说明](apps/desktop/README.md)。
+桌面版提供 Windows x64（Electron 45.8.2）与 x32（Electron 43.10.1）双架构发行包；源码方式可用 `node apps/desktop/build.mjs --arch all --zip` 构建，详见 [桌面版说明](apps/desktop/README.md)。
 
 ### Docker 纯 Web 版
 
@@ -55,7 +50,7 @@
 已发布的多架构镜像支持 `linux/amd64` 和 `linux/arm64`：
 
 ```bash
-docker pull ghcr.io/hetun925/infinite-canvas:v1.0.2
+docker pull ghcr.io/hetun925/infinite-canvas:v1.1.0
 ```
 
 在当前仓库目录启动：
@@ -64,7 +59,7 @@ docker pull ghcr.io/hetun925/infinite-canvas:v1.0.2
 docker compose up -d
 ```
 
-打开 `http://localhost:3000`。默认使用 `latest` 标签；需要固定版本时，可在 `docker-compose.yml` 中改为 `ghcr.io/hetun925/infinite-canvas:v1.0.2`。
+打开 `http://localhost:3000`。默认使用 `latest` 标签；需要固定版本时，可在 `docker-compose.yml` 中改为 `ghcr.io/hetun925/infinite-canvas:v1.1.0`。
 
 首次打开后，在右上角「配置」中填写自己的模型渠道、Base URL 和 API Key，然后即可创作。纯 Web 版本由浏览器直接请求你配置的模型服务。
 
@@ -132,7 +127,7 @@ pnpm build:desktop
 
 - 在线 Pages：<https://hetun925.github.io/infinite-canvas/>
 - 本地开发：`pnpm dev:docs`
-- 文档镜像：`ghcr.io/hetun925/infinite-canvas-docs:v1.0.2`
+- 文档镜像：`ghcr.io/hetun925/infinite-canvas-docs:v1.1.0`
 
 使用文档镜像：
 

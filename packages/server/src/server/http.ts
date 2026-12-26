@@ -26,6 +26,8 @@ export function createCanvasHttpApp(config: ServerConfig, session: CanvasSession
         if (!["127.0.0.1", "localhost", "[::1]"].includes(req.hostname)) return void res.sendStatus(403);
         res.setHeader("Cache-Control", "no-store");
         res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("X-Frame-Options", "SAMEORIGIN");
+        res.setHeader("Referrer-Policy", "no-referrer");
         const origin = req.headers.origin;
         const sameOrigin = !origin || origin === `http://${req.headers.host}`;
         const storageRequest = /^\/api\/(?:archive|storage|storage-inspection|assets|models|channels|network|workspace-config|plugins)(?:\/|$)/i.test(req.path);
@@ -42,7 +44,7 @@ export function createCanvasHttpApp(config: ServerConfig, session: CanvasSession
     });
     if (options) mountStorage(app, options.storage);
     if (options) mountNetwork(app);
-    app.use(["/api/models", "/api/channels", "/api/workspace-config"], express.json({ limit: Infinity }));
+    app.use(["/api/models", "/api/channels", "/api/workspace-config"], express.json({ limit: "256mb" }));
     app.use(express.json({ limit: "30mb" }));
     if (options?.plugins) mountPlugins(app, options.plugins);
     if (options) mountModels(app, options.storage, options.tasks ?? new ModelTasks(options.storage));
@@ -99,10 +101,18 @@ export function createCanvasHttpApp(config: ServerConfig, session: CanvasSession
 export function mountEventSockets(http: Server, session: CanvasSession, storage: FsStorage) {
     const sockets = new WebSocketServer({ noServer: true });
     http.on("upgrade", (req, socket, head) => {
-        const url = new URL(req.url!, "http://127.0.0.1");
+        let url: URL;
+        let host: URL;
+        try {
+            if (!req.url || !req.headers.host) return void socket.destroy();
+            url = new URL(req.url, "http://127.0.0.1");
+            host = new URL(`http://${req.headers.host}`);
+        } catch {
+            return void socket.destroy();
+        }
         if (url.pathname !== "/events" && url.pathname !== "/api/storage/events") return;
         // WebSocket 不受浏览器跨域限制，必须只接受本机地址和同源页面。
-        if (!["127.0.0.1", "localhost", "[::1]"].includes(new URL(`http://${req.headers.host}`).hostname) || req.headers.origin !== `http://${req.headers.host}`) return void socket.destroy();
+        if (!["127.0.0.1", "localhost", "[::1]"].includes(host.hostname) || req.headers.origin !== `http://${req.headers.host}`) return void socket.destroy();
         sockets.handleUpgrade(req, socket, head, (client) => {
             if (url.pathname === "/api/storage/events") return watchStorage(client, storage);
             const clientId = url.searchParams.get("clientId");

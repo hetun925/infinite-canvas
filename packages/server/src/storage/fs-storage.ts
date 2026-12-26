@@ -1,8 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { constants, createWriteStream } from "node:fs";
-import { mkdir, open, readFile, readdir, rename, rm, stat, statfs, writeFile, type FileHandle } from "node:fs/promises";
+import { mkdir, open, readFile, readdir, rename, rm, stat, statfs, unlink, writeFile, type FileHandle } from "node:fs/promises";
 import path from "node:path";
-import { tryLock } from "fs-native-extensions";
 import { pipeline } from "node:stream/promises";
 import { isDeepStrictEqual } from "node:util";
 import { Readable } from "node:stream";
@@ -17,7 +16,7 @@ import { collectStorageReferences, collectStringValues, referenceCollections, ty
 import { logger } from "../utils/logger.js";
 import { archiveResourceSchema, type ArchiveInstall, type ArchiveResource } from "@infinite-canvas/shared/work-archive";
 import { applyAssetEdits, assetLibraryEditsSchema, type AssetLibraryEdits } from "@infinite-canvas/shared/sync-records";
-import { readDiskJson, writeDiskJson } from "./records.js";
+import { readDiskJson, readDiskText, writeDiskJson } from "./records.js";
 import { pluginSyncStorageKey, pluginSyncStoragePrefix, type PluginSyncDomainSnapshot } from "@infinite-canvas/shared/sync-data";
 import { applyWorkspaceConfigMutation, defaultWorkspaceConfig, storedWorkspaceConfigSchema, type WorkspaceConfigMutation } from "@infinite-canvas/shared/workspace-config";
 
@@ -58,20 +57,68 @@ async function readNames(directory: string) {
 /** 读取目录中的 .json 记录；二进制集合的 .json 是元数据，同名文件按 mime 后缀保存原件。 */
 async function readRows(directory: string) {
     const names = (await readNames(directory)).filter((name) => name.endsWith(".json"));
-    return Promise.all(names.map(async (name) => ({ base: path.join(directory, name.slice(0, -5)), row: JSON.parse(await readFile(path.join(directory, name), "utf8")) as StorageRecord })));
+    return Promise.all(names.map(async (name) => ({ base: path.join(directory, name.slice(0, -5)), row: JSON.parse(await readDiskText(path.join(directory, name))) as StorageRecord })));
+}
+
+function isProcessAlive(pid: number) {
+    if (!Number.isInteger(pid) || pid <= 0) return false;
+    try {
+        process.kill(pid, 0);
+        return true;
+    } catch (error) {
+        return (error as NodeJS.ErrnoException).code === "EPERM";
+    }
+}
+
+async function acquireFallbackLock(lockFile: string): Promise<string> {
+    const pidFile = `${lockFile}.pid`;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+            const handle = await open(pidFile, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, 0o600);
+            try {
+                await handle.writeFile(`${process.pid}\n`, "utf8");
+            } finally {
+                await handle.close();
+            }
+            return pidFile;
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+            const rawPid = await readFile(pidFile, "utf8").catch(() => "");
+            const ownerPid = Number.parseInt(rawPid.trim(), 10);
+            if (isProcessAlive(ownerPid)) throw new StorageError("WORKSPACE_LOCKED");
+            await unlink(pidFile).catch(() => undefined);
+        }
+    }
+    throw new StorageError("WORKSPACE_LOCKED");
+}
+
+async function tryNativeLock(fd: number): Promise<boolean | null> {
+    try {
+        const native = await import("fs-native-extensions");
+        return native.tryLock(fd);
+    } catch {
+        return null;
+    }
 }
 
 export class FsStorage {
     private queue: Promise<unknown> = Promise.resolve();
     private listeners = new Set<(event: StorageChange) => void>();
     private closing = false;
-    private constructor(readonly directory: string, private readonly lock: FileHandle) {}
+    private constructor(readonly directory: string, private readonly lock: FileHandle, private readonly fallbackLockFile?: string) {}
 
     static async open(directory: string) {
         await mkdir(directory, { recursive: true, mode: 0o700 });
-        const lock = await open(path.join(directory, ".canvas.lock"), "a+", 0o600);
+        const lockFile = path.join(directory, ".canvas.lock");
+        const lock = await open(lockFile, "a+", 0o600);
+        let fallbackLockFile: string | undefined;
         try {
-            if (!tryLock(lock.fd)) throw new StorageError("WORKSPACE_LOCKED");
+            const locked = await tryNativeLock(lock.fd);
+            if (locked === false) throw new StorageError("WORKSPACE_LOCKED");
+            if (locked === null) {
+                logger.warn("当前架构无原生文件锁扩展，改用 PID 锁文件保护工作区", { platform: process.platform, arch: process.arch });
+                fallbackLockFile = await acquireFallbackLock(lockFile);
+            }
             const manifest = path.join(directory, "workspace.json");
             try {
                 const data = JSON.parse(await readFile(manifest, "utf8"));
@@ -80,8 +127,9 @@ export class FsStorage {
                 if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
                 await writeFile(manifest, JSON.stringify({ schemaVersion: 1, id: randomUUID() }, null, 2), { mode: 0o600 });
             }
-            return new FsStorage(directory, lock);
+            return new FsStorage(directory, lock, fallbackLockFile);
         } catch (error) {
+            if (fallbackLockFile) await unlink(fallbackLockFile).catch(() => undefined);
             await lock.close();
             throw error;
         }
@@ -127,7 +175,7 @@ export class FsStorage {
     /** 插件设置的正文不参与盘点，只解析以同步域信封开头的记录。 */
     private async listSyncDomains(collection: string) {
         const directory = this.collectionPath(collection), header = `{\n  "key": "${pluginSyncStoragePrefix}`;
-        const texts = await Promise.all((await readNames(directory)).filter((name) => name.endsWith(".json")).map((name) => readFile(path.join(directory, name), "utf8")));
+        const texts = await Promise.all((await readNames(directory)).filter((name) => name.endsWith(".json")).map((name) => readDiskText(path.join(directory, name))));
         return texts.filter((text) => text.startsWith(header)).map((text) => {
             try { return JSON.parse(text) as StorageRecord; }
             catch { throw new StorageError("STORAGE_INVALID"); }
@@ -219,6 +267,10 @@ export class FsStorage {
             try { listener(event); }
             catch (error) { logger.error("存储变更通知失败", { collection, key, error }); }
         }
+    }
+
+    notifyTask(taskId: string) {
+        this.notify("task", taskId, "models");
     }
 
     installArchive(install: ArchiveInstall, clientId: string) {
@@ -393,6 +445,7 @@ export class FsStorage {
         } finally {
             this.listeners.clear();
             await this.lock.close();
+            if (this.fallbackLockFile) await unlink(this.fallbackLockFile).catch(() => undefined);
         }
     }
 }
