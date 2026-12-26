@@ -35,7 +35,11 @@ export async function executeModel(storage: FsStorage, request: LocalModelReques
             try { return new Blob([await asset.handle.readFile({ signal })], { type: asset.mime }); }
             finally { await asset.handle.close(); }
         }
-        const response = await fetch(source, { signal });
+        const resolved = /^(?:https?:|data:|blob:)/i.test(source) ? source : new URL(source, channel.baseUrl).toString();
+        let response = await fetch(resolved, { signal });
+        if ((response.status === 401 || response.status === 403) && /^https?:/i.test(resolved) && URL.canParse(channel.baseUrl) && new URL(resolved).origin === new URL(channel.baseUrl).origin) {
+            response = await fetch(resolved, { signal, headers: { Authorization: `Bearer ${group.apiKey}` } });
+        }
         if (!response.ok) throw new ModelExecutionError("MODEL_REFERENCE_MISSING");
         return response.blob();
     };

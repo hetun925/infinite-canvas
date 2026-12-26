@@ -1331,4 +1331,25 @@ for (const id of ["openai-video", "openai-multimodal-video"]) {
             error: /422/,
         });
     });
+
+    test(`${script.name} [${id}] 查询返回相对媒体路径与嵌套视频地址时按 baseUrl 解析`, async () => {
+        await checkCase(script, {
+            name: "相对 url 字段解析",
+            input: { taskId: "task-rel-1" },
+            steps: [{ method: "get", url: root + "/v1/videos/task-rel-1", headers: bearer, response: { status: "completed", url: "/v1/media/result.mp4" } }],
+            result: { status: "completed", result: { url: "https://provider.example/v1/media/result.mp4" } },
+        });
+        await checkCase(script, {
+            name: "嵌套 video.url 相对路径解析",
+            input: { taskId: "task-rel-2" },
+            steps: [{ method: "get", url: root + "/v1/videos/task-rel-2", headers: bearer, response: { status: "completed", video: { url: "/v1/media/nested.mp4" } } }],
+            result: { status: "completed", result: { url: "https://provider.example/v1/media/nested.mp4" } },
+        });
+        await checkCase(script, {
+            name: "嵌套 result.url 相对路径解析",
+            input: { taskId: "task-rel-3" },
+            steps: [{ method: "get", url: root + "/v1/videos/task-rel-3", headers: bearer, response: { status: "completed", result: { url: "/v1/media/final.mp4" } } }],
+            result: { status: "completed", result: { url: "https://provider.example/v1/media/final.mp4" } },
+        });
+    });
 }

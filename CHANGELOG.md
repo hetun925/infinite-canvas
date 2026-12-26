@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v1.1.2 - 2026-12-26
+
++ [修复] 修复上游视频任务已完成后仍提示 `MODEL_TASK_PAUSED`（「暂时无法取得视频结果，可以稍后继续查询。」）无法同步的问题：当网关（如未配置 `public_base` 的 muse2api）返回相对路径 `/v1/media/...` 时，`packages/server` 下载结果与 `openai-video` / `openai-multimodal-video` 查询脚本都会自动基于渠道 `baseUrl` 解析为完整 URL；若同源媒体下载返回 `401`/`403` 会自动携带渠道 `Bearer` 密钥重试一次，旧的已暂停任务点「查询原任务」即可直接恢复。
++ [修复] 将右上角 GitHub 跳转链接改为当前仓库 `https://github.com/hetun925/infinite-canvas`。
++ [清理] 移除全仓无引用的旧赞助商常量文件（`channel-sponsors.ts`）以及 `packages/workbench/public/sponsors/` 和根目录 `assets/` 下共计 21 张废弃赞助商图片。
+
 ## v1.1.1 - 2026-12-26
 
 + [修复] 修复 `openai-video`（Videos 协议视频）与 `openai-multimodal-video`（Videos 扩展协议视频）在对接仅接受 JSON 的 FastAPI/Pydantic v2 网关（如 muse2api）时，因提交 `multipart/form-data` 触发 `422 model_attributes_type`（「Input should be a valid dictionary or object to extract fields from」）报错的问题；当检测到 `415` 或 `400`/`422` `model_attributes_type` / `json_invalid` 等不兼容错误时，自动回退为标准 JSON 请求重试（兼容 `seconds`/`duration`、`resolution`/`resolution_name`、`ratio`/`aspect_ratio` 与素材 URL / Data URL），并补充单元测试覆盖。

@@ -190,7 +190,7 @@ return text;`),
         logo: "/icons/openai.svg",
         invertInDark: true,
         capability: "video",
-        source: createCallScriptSource("video", String.raw`const { model, prompt, images, videos, audios, taskId, options, utils } = params;
+        source: createCallScriptSource("video", String.raw`const { model, prompt, images, videos, audios, taskId, options, baseUrl, utils } = params;
 // taskId 为空时创建任务；有值时查询一次，应用负责持续查询与恢复。
 function unwrap(payload) {
     if (taskId && (payload.status === "failed" || payload.status === "cancelled")) {
@@ -209,13 +209,18 @@ if (taskId) {
     if (state.status === "failed" || state.status === "cancelled") {
         return { status: "failed" };
     }
-    const url =
+    const rawUrl =
         state.video_url ||
         state.result_url ||
         state.url ||
+        state.video?.url ||
+        state.result?.url ||
         state.content?.video_url ||
         state.content?.url;
-    if (url) {
+    if (rawUrl) {
+        const url = /^(?:https?:|data:|blob:|asset:)/i.test(rawUrl)
+            ? rawUrl
+            : new URL(rawUrl, baseUrl).toString();
         return {
             status: "completed",
             result: { url },
@@ -294,7 +299,7 @@ return { id: created.id };`),
         logo: "/icons/openai.svg",
         invertInDark: true,
         capability: "video",
-        source: createCallScriptSource("video", String.raw`const { model, prompt, images, videos, audios, taskId, options, utils } = params;
+        source: createCallScriptSource("video", String.raw`const { model, prompt, images, videos, audios, taskId, options, baseUrl, utils } = params;
 // taskId 为空时创建任务；有值时查询一次，应用负责持续查询与恢复。
 function unwrap(payload) {
     if (taskId && (payload.status === "failed" || payload.status === "cancelled")) {
@@ -313,13 +318,18 @@ if (taskId) {
     if (state.status === "failed" || state.status === "cancelled") {
         return { status: "failed" };
     }
-    const url =
+    const rawUrl =
         state.video_url ||
         state.result_url ||
         state.url ||
+        state.video?.url ||
+        state.result?.url ||
         state.content?.video_url ||
         state.content?.url;
-    if (url) {
+    if (rawUrl) {
+        const url = /^(?:https?:|data:|blob:|asset:)/i.test(rawUrl)
+            ? rawUrl
+            : new URL(rawUrl, baseUrl).toString();
         return {
             status: "completed",
             result: { url },
